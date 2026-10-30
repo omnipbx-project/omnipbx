@@ -41,7 +41,11 @@
     statusText: $('statusText'),
     statusDot: $('statusDot'),
     accountLabel: $('accountLabel'),
-    callTimer: $('callTimer')
+    callTimer: $('callTimer'),
+    customerPanel: $('customerPanel'),
+    customerName: $('customerName'),
+    customerMeta: $('customerMeta'),
+    customerNote: $('customerNote')
   };
 
   const state = {
@@ -69,7 +73,10 @@
     statsTimer: null,
     talkStartedAt: 0,
     talkTimer: null,
-    hangupResetTimer: null
+    hangupResetTimer: null,
+    screenPopEventsUrl: '',
+    screenPopApiKey: '',
+    screenPopSource: null
   };
 
   const DEFAULTS = {
@@ -80,6 +87,8 @@
     sipPass: '',
     displayName: '',
     iceServers: [],
+    screenPopEventsUrl: '',
+    screenPopApiKey: '',
     autoRegister: false,
     autoAnswer: false
   };
@@ -162,6 +171,28 @@
     if (!canEditDialNumber()) return;
     els.dialNumber.value = normalizeNumber(value);
     if (focus) els.dialNumber.focus();
+  }
+
+  function showCustomerInfo(customer, callEvent = {}) {
+    if (!els.customerPanel || !customer || typeof customer !== 'object') return;
+    const name = customer.name || customer.full_name || customer.customer_name || customer.phone || callEvent.caller || 'Customer';
+    const phone = customer.phone || customer.mobile || customer.number || callEvent.caller || '';
+    const company = customer.company || customer.organization || customer.account || '';
+    const status = callEvent.call_status || '';
+    const note = customer.note || customer.notes || customer.last_note || customer.remark || '';
+    els.customerName.textContent = String(name || 'Customer');
+    els.customerMeta.textContent = [phone, company, status].filter(Boolean).map(String).join(' • ');
+    els.customerNote.textContent = String(note || '');
+    els.customerNote.hidden = !note;
+    els.customerPanel.hidden = false;
+  }
+
+  function hideCustomerInfo() {
+    if (!els.customerPanel) return;
+    els.customerName.textContent = '';
+    els.customerMeta.textContent = '';
+    els.customerNote.textContent = '';
+    els.customerPanel.hidden = true;
   }
 
   function canEditDialNumber() {
@@ -483,6 +514,7 @@
       autoAnswer: state.autoAnswer
     });
     setAccountLabel();
+    connectScreenPopStream();
   }
 
   async function loadSettings(consumeAutoRegister = true) {
@@ -495,6 +527,8 @@
     els.displayName.value = data.displayName || '';
     state.autoAnswer = Boolean(data.autoAnswer);
     state.iceServers = Array.isArray(data.iceServers) ? data.iceServers : [];
+    state.screenPopEventsUrl = data.screenPopEventsUrl || '';
+    state.screenPopApiKey = data.screenPopApiKey || '';
     updateRegisterToggle();
     updateToggleButton(els.autoAnswerBtn, state.autoAnswer);
     if (data.pendingNumber) {
@@ -506,6 +540,53 @@
       await storageSet({ autoRegister: false });
       setTimeout(registerUA, 250);
     }
+  }
+
+  function connectScreenPopStream() {
+    disconnectScreenPopStream();
+    if (!window.EventSource || !state.screenPopEventsUrl || !state.screenPopApiKey || !els.sipUser.value.trim()) return;
+    let url;
+    try {
+      url = new URL(state.screenPopEventsUrl);
+      url.searchParams.set('extension', els.sipUser.value.trim());
+      url.searchParams.set('api_key', state.screenPopApiKey);
+    } catch (error) {
+      logLine('Screen pop stream URL is invalid');
+      return;
+    }
+    try {
+      const source = new EventSource(url.toString());
+      state.screenPopSource = source;
+      source.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data || '{}');
+          if (String(payload.extension || '') !== els.sipUser.value.trim()) return;
+          if (payload.customer) {
+            showCustomerInfo(payload.customer, payload);
+            logLine(`Customer info received for ${payload.caller || 'caller'}`);
+          }
+        } catch (error) {
+          console.warn(error);
+        }
+      };
+      source.onerror = () => {
+        setTimeout(() => {
+          if (state.screenPopSource === source) connectScreenPopStream();
+        }, 4000);
+      };
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
+  function disconnectScreenPopStream() {
+    if (!state.screenPopSource) return;
+    try {
+      state.screenPopSource.close();
+    } catch (error) {
+      console.warn(error);
+    }
+    state.screenPopSource = null;
   }
 
   function validateBeforeRegister() {
@@ -941,6 +1022,7 @@
     els.localVideo.srcObject = null;
     els.mediaPanel.classList.remove('active');
     els.dialNumber.value = '';
+    hideCustomerInfo();
     updateToggleButton(els.recordBtn, false);
     updateCallButtons();
   }
@@ -1323,6 +1405,7 @@
   async function init() {
     await loadSettings();
     bindUI();
+    connectScreenPopStream();
     updateRegisterToggle();
     updateCallButtons();
     if (!window.JsSIP || !window.JsSIP.UA) {

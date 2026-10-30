@@ -139,6 +139,32 @@ body {
   cursor: pointer;
 }
 
+.customer-panel {
+  margin-bottom: clamp(4px, 2vw, 8px);
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: #0b1728;
+}
+.customer-name {
+  color: var(--text);
+  font-size: clamp(12px, 4vw, 14px);
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.customer-meta,
+.customer-note {
+  margin-top: 3px;
+  color: var(--soft);
+  font-size: clamp(10px, 3.4vw, 11px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.customer-note {
+  color: var(--warn);
+}
+
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -140,6 +140,8 @@ function provisionSoftphone(config, callback) {
     sipPass: String(config.secret || ''),
     displayName: String(config.display_name || config.extension || ''),
     iceServers: Array.isArray(config.ice_servers) ? config.ice_servers : [],
+    screenPopEventsUrl: String(config.screen_pop_events_url || ''),
+    screenPopApiKey: String(config.screen_pop_api_key || ''),
     autoRegister: true,
     keepRegistered: true
   };

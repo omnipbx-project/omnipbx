@@ -173,6 +173,12 @@ async def setup_guard(request: Request, call_next):
                 headers={"WWW-Authenticate": "ApiKey"},
             )
 
+        if path == "/api-push/screen-pop/events":
+            supplied_key = request.query_params.get("api_key") or request.headers.get("X-API-Key")
+            if is_valid_crm_api_key(connection, supplied_key):
+                request.state.current_user = {"role": "system", "username": "Screen Pop API"}
+                return await call_next(request)
+
         if path.startswith(public_prefixes):
             return await call_next(request)
 

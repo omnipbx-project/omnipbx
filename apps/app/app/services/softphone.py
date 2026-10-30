@@ -5,6 +5,7 @@ from psycopg.rows import dict_row
 
 from app.core.settings import get_settings
 from app.models.softphone import SoftphoneSettingsPayload
+from app.services.api_push import get_api_push_settings
 from app.services.extensions import ADMIN_EXTENSION, WEBPHONE_TRANSPORT, get_extension
 
 
@@ -73,6 +74,7 @@ def get_softphone_dnd(connection: psycopg.Connection, extension: str) -> bool:
 
 def build_softphone_bootstrap(connection: psycopg.Connection, extension: str, *, request_host: str = "", request_scheme: str = "https") -> dict:
     settings = get_softphone_settings(connection)
+    api_push_settings = get_api_push_settings(connection)
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
@@ -109,9 +111,19 @@ def build_softphone_bootstrap(connection: psycopg.Connection, extension: str, *,
             fallback_host=_ice_host(public_host=public_host, sip_domain=sip_domain),
         ),
         "display_name_prefix": settings.get("display_name_prefix"),
+        "screen_pop_events_url": _screen_pop_events_url(request_host=request_host, request_scheme=request_scheme),
+        "screen_pop_api_key": api_push_settings.get("api_key") or "",
         "note": settings.get("note"),
         "dnd_enabled": get_softphone_dnd(connection, row["extension"]),
     }
+
+
+def _screen_pop_events_url(*, request_host: str = "", request_scheme: str = "https") -> str:
+    host = str(request_host or "").strip()
+    if not host:
+        return ""
+    scheme = str(request_scheme or "https").strip() or "https"
+    return f"{scheme}://{host}/api-push/screen-pop/events"
 
 
 def resolve_current_webphone(

@@ -85,6 +85,36 @@
     </div>
   </section>
 
+  <section class="page-grid two-column">
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Customer screen pop</h3>
+          <p>For ringing and answered call events, the CRM may return customer data in the webhook response and OmniPBX will stream it to the matching extension.</p>
+        </div>
+      </div>
+      <pre class="code-block">{
+  "status": "ok",
+  "customer": {
+    "name": "Rahim Uddin",
+    "phone": "017xxxxxxxx",
+    "company": "ABC Ltd",
+    "note": "VIP customer"
+  }
+}</pre>
+    </div>
+
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Extension stream</h3>
+          <p>The browser extension listens to OmniPBX only. Replace the extension value with the logged-in SIP extension.</p>
+        </div>
+      </div>
+      <pre class="code-block">{{ screen_pop_events_url }}</pre>
+    </div>
+  </section>
+
   <div class="panel">
     <div class="section-header">
       <div class="section-copy">

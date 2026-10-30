@@ -1,5 +1,8 @@
 # OmniPBX Developer Guide
 
+New to OmniPBX or building a server from zero? Start with the
+[Complete Build, Structure, and Architecture Guide](docs/complete-build-and-architecture-guide.md).
+
 OmniPBX is a portable business PBX admin application built with FastAPI,
 Asterisk, PostgreSQL, Docker Compose, Caddy, and coturn. It gives admins a web
 GUI for managing PBX users, SIP trunks, call routing, queues, IVRs, voicemail,

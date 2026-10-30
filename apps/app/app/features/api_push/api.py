@@ -1,11 +1,14 @@
+import asyncio
+import json
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 import psycopg
 from starlette import status
 
 from app.core.db import get_connection
+from app.core.settings import get_settings
 from app.models.api_push import ApiPushSettingsPayload
 from app.services.api_push import (
     get_api_push_settings,
@@ -16,6 +19,8 @@ from app.services.api_push import (
     run_push_cycle,
     save_api_push_settings,
 )
+from app.services.crm_api import is_valid_crm_api_key
+from app.services.screen_pop import screen_pop_hub
 
 
 router = APIRouter(tags=["api-push"])
@@ -93,3 +98,60 @@ async def api_push_test_receiver(
         payload_json=payload,
     )
     return {"status": "ok"}
+
+
+@router.get("/api-push/screen-pop/events")
+async def screen_pop_events(
+    request: Request,
+    extension: str,
+    api_key: str = "",
+) -> StreamingResponse:
+    current_user = getattr(request.state, "current_user", None)
+    supplied_key = api_key or request.headers.get("X-API-Key")
+    if not current_user:
+        settings = get_settings()
+        with psycopg.connect(settings.db_dsn, autocommit=True) as connection:
+            if not is_valid_crm_api_key(connection, supplied_key):
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing API key.")
+
+    extension = extension.strip()
+    if not extension:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Extension is required.")
+
+    async def event_stream():
+        version = screen_pop_hub.version
+        last_marker = ""
+        latest = screen_pop_hub.latest_for_extension(extension)
+        if latest:
+            last_marker = _screen_pop_marker(latest)
+            yield f"data: {json.dumps(latest, default=str)}\n\n"
+
+        while not await request.is_disconnected():
+            next_version = await asyncio.to_thread(screen_pop_hub.wait_for_change, version, 25.0)
+            if await request.is_disconnected():
+                break
+            if next_version == version:
+                yield ": keep-alive\n\n"
+                continue
+            version = next_version
+            latest = screen_pop_hub.latest_for_extension(extension)
+            if not latest:
+                continue
+            marker = _screen_pop_marker(latest)
+            if marker == last_marker:
+                continue
+            last_marker = marker
+            yield f"data: {json.dumps(latest, default=str)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _screen_pop_marker(event: dict[str, object]) -> str:
+    return "|".join(
+        str(event.get(key) or "")
+        for key in ("event_id", "linkedid", "uniqueid", "call_status", "published_at")
+    )

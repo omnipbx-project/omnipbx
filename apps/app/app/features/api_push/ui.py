@@ -46,6 +46,7 @@ def api_push_page(
         dead_letters=list_dead_letters(connection),
         test_payloads=list_test_payloads(connection),
         test_urls=get_test_receiver_urls(str(request.base_url).rstrip("/")),
+        screen_pop_events_url=f"{str(request.base_url).rstrip('/')}/api-push/screen-pop/events?extension=1001&api_key={settings.get('api_key') or 'YOUR_API_KEY'}",
         settings_json=json.dumps(settings, indent=2),
     )
 

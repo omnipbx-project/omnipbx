@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 from app.core.settings import get_settings
 from app.models.api_push import ApiPushSettingsPayload
 from app.services.call_logs import list_call_logs, list_callback_worklist
+from app.services.screen_pop import screen_pop_hub
 from app.services.setup import get_system_settings
 
 
@@ -421,7 +422,7 @@ def _deliver_realtime_call_event(event: dict[str, object]) -> None:
                 "hostname": HOSTNAME,
                 **event,
             }
-            ok, detail = _post_json(
+            ok, detail, response_json = _post_json(
                 target_url=str(target_url),
                 api_key=push_settings.get("api_key"),
                 timeout_seconds=int(push_settings["timeout_seconds"]),
@@ -429,6 +430,8 @@ def _deliver_realtime_call_event(event: dict[str, object]) -> None:
                 payload=payload,
             )
             entity_key = str(payload.get("event_id") or payload.get("linkedid") or payload.get("uniqueid") or time.time())
+            if ok:
+                _publish_screen_pop_from_response(payload, response_json)
             record_delivery_log(
                 connection,
                 entity_type="call_events",
@@ -506,13 +509,14 @@ def _push_records(
         "count": len(records),
         "records": [{k: v for k, v in row.items() if not k.startswith("_")} for row in records],
     }
-    return _post_json(
+    ok, detail, _ = _post_json(
         target_url=target_url,
         api_key=api_key,
         timeout_seconds=timeout_seconds,
         verify_ssl=verify_ssl,
         payload=payload,
     )
+    return ok, detail
 
 
 def _post_json(
@@ -522,7 +526,7 @@ def _post_json(
     timeout_seconds: int,
     verify_ssl: bool,
     payload: dict[str, object],
-) -> tuple[bool, str]:
+) -> tuple[bool, str, dict[str, object] | list[object] | None]:
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["X-API-Key"] = api_key
@@ -536,12 +540,68 @@ def _post_json(
     try:
         with urllib_request.urlopen(request, timeout=timeout_seconds, context=context) as response:
             body = response.read().decode("utf-8", errors="replace")
-            return 200 <= response.status < 300, f"HTTP {response.status}: {body or 'OK'}"
+            return 200 <= response.status < 300, f"HTTP {response.status}: {body or 'OK'}", _parse_json_body(body)
     except urllib_error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        return False, f"HTTP {exc.code}: {body or exc.reason}"
+        return False, f"HTTP {exc.code}: {body or exc.reason}", _parse_json_body(body)
     except Exception as exc:
-        return False, str(exc)
+        return False, str(exc), None
+
+
+def _parse_json_body(body: str) -> dict[str, object] | list[object] | None:
+    text = str(body or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(parsed, (dict, list)):
+        return parsed
+    return None
+
+
+def _publish_screen_pop_from_response(call_event: dict[str, object], response_json: dict[str, object] | list[object] | None) -> None:
+    event_name = str(call_event.get("event") or "")
+    if event_name not in {"call.ringing", "call.answered"}:
+        return
+    extension = str(call_event.get("agent_extension") or "").strip()
+    if not extension:
+        return
+    customer = _extract_customer_payload(response_json)
+    if not customer:
+        return
+    screen_pop_hub.publish(
+        extension,
+        {
+            "call_status": "answered" if event_name == "call.answered" else "ringing",
+            "event": event_name,
+            "event_id": call_event.get("event_id") or "",
+            "caller": call_event.get("caller") or "",
+            "callee": call_event.get("callee") or "",
+            "direction": call_event.get("direction") or "",
+            "linkedid": call_event.get("linkedid") or "",
+            "uniqueid": call_event.get("uniqueid") or "",
+            "customer": customer,
+        },
+    )
+
+
+def _extract_customer_payload(response_json: dict[str, object] | list[object] | None) -> dict[str, object] | None:
+    if not isinstance(response_json, dict):
+        return None
+    candidates = [
+        response_json.get("customer"),
+        response_json.get("contact"),
+        response_json.get("screen_pop"),
+    ]
+    data = response_json.get("data")
+    if isinstance(data, dict):
+        candidates.extend([data.get("customer"), data.get("contact"), data.get("screen_pop")])
+    for candidate in candidates:
+        if isinstance(candidate, dict) and candidate:
+            return candidate
+    return None
 
 
 def _upsert_push_state(
