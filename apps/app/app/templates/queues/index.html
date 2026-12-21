@@ -53,57 +53,64 @@
             <input id="extension" type="text" name="extension" placeholder="6300" required>
           </div>
         </div>
-        <div class="field-grid three">
+        <div class="field-grid two">
           <div class="field">
-            <label for="strategy">Strategy</label>
+            <label for="strategy">Queue Type</label>
             <select id="strategy" name="strategy">
-              <option value="ringall">ringall</option>
-              <option value="leastrecent">leastrecent</option>
-              <option value="fewestcalls">fewestcalls</option>
-              <option value="random">random</option>
-              <option value="rrmemory">rrmemory</option>
-              <option value="linear">linear</option>
+              <option value="ringall">Ring All — Everyone rings at once</option>
+              <option value="rrmemory">Round Robin — Take turns in order</option>
+              <option value="linear">In Order — Ring 1st to last</option>
+              <option value="fewestcalls">Fewest Calls — Least busy agent first</option>
+              <option value="leastrecent">Longest Idle — Waiting longest first</option>
+              <option value="random">Random — Pick an agent randomly</option>
             </select>
           </div>
           <div class="field">
-            <label for="timeout">Timeout</label>
+            <label for="timeout">Ring timeout (sec)</label>
             <input id="timeout" type="text" name="timeout" value="20">
           </div>
-          <div class="field">
-            <label for="retry">Retry</label>
-            <input id="retry" type="text" name="retry" value="5">
-          </div>
-        </div>
-        <div class="field-grid three">
-          <div class="field">
-            <label for="wrapuptime">Wrap-up time</label>
-            <input id="wrapuptime" type="text" name="wrapuptime" value="0">
-          </div>
-          <div class="field">
-            <label for="max_wait_time_raw">Max wait time</label>
-            <input id="max_wait_time_raw" type="text" name="max_wait_time_raw" placeholder="60">
-          </div>
-          <div class="field">
-            <label for="voicemail_mailbox">Voicemail mailbox</label>
-            <input id="voicemail_mailbox" type="text" name="voicemail_mailbox" placeholder="1001">
-          </div>
         </div>
         <div class="field">
-          <label for="members_csv">Members</label>
-          <input id="members_csv" type="text" name="members_csv" placeholder="1001,1002,1003">
+          <label for="members_csv">Members (extensions)</label>
+          <input id="members_csv" type="text" name="members_csv" placeholder="308,309,1001">
         </div>
-        <div class="field">
-          <label for="moh_file">Queue music on hold (.wav)</label>
-          <input id="moh_file" type="file" name="moh_file" accept=".wav">
-        </div>
-        <label class="checkbox-row">
-          <input type="checkbox" name="announce_position_raw">
-          Announce position
-        </label>
-        <label class="checkbox-row">
-          <input type="checkbox" name="voicemail_enabled_raw">
-          Enable queue voicemail
-        </label>
+        <details style="border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px 12px; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#cbd5e1;">Advanced Options (optional)</summary>
+          <div class="stack" style="margin-top:12px;">
+            <div class="field-grid three">
+              <div class="field">
+                <label for="retry">Retry (sec)</label>
+                <input id="retry" type="text" name="retry" value="5">
+              </div>
+              <div class="field">
+                <label for="wrapuptime">Wrap-up time (sec)</label>
+                <input id="wrapuptime" type="text" name="wrapuptime" value="0">
+              </div>
+              <div class="field">
+                <label for="max_wait_time_raw">Max wait time (sec)</label>
+                <input id="max_wait_time_raw" type="text" name="max_wait_time_raw" placeholder="60">
+              </div>
+            </div>
+            <div class="field-grid two">
+              <div class="field">
+                <label for="voicemail_mailbox">Voicemail mailbox</label>
+                <input id="voicemail_mailbox" type="text" name="voicemail_mailbox" placeholder="1001">
+              </div>
+              <div class="field">
+                <label for="moh_file">Music on hold (.wav)</label>
+                <input id="moh_file" type="file" name="moh_file" accept=".wav">
+              </div>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="announce_position_raw">
+              Announce caller position in queue
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" name="voicemail_enabled_raw">
+              Enable queue voicemail
+            </label>
+          </div>
+        </details>
         <label class="checkbox-row">
           <input type="checkbox" name="enabled_raw" checked>
           Enabled
