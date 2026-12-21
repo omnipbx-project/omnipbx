@@ -215,13 +215,20 @@ def _parse_active_calls(output: str, trunks: list[dict]) -> list[dict[str, str]]
         if _is_internal_dialed_leg(context, channel, to_number, caller_id, state, bridge_id):
             continue
         trunk = _infer_trunk(channel, bridge_id, dial_data, trunk_names)
+        direction = _simple_direction(context, channel, bridge_id, trunk)
+        endpoint = _number_from_channel(channel)
+        from_value = (
+            endpoint
+            if direction == "Outgoing" and re.fullmatch(r"\d{1,6}", endpoint) and endpoint not in trunk_names
+            else caller_id
+        )
 
         call_legs.append(
             {
                 "id": channel,
-                "from": caller_id,
+                "from": from_value,
                 "to": to_number,
-                "direction": _simple_direction(context, channel, bridge_id, trunk),
+                "direction": direction,
                 "duration": duration,
                 "status": _simple_call_status(state),
                 "status_class": _call_status_class(state),
@@ -230,7 +237,7 @@ def _parse_active_calls(output: str, trunks: list[dict]) -> list[dict[str, str]]
                 "_bridge_id": bridge_id,
                 "_context": context,
                 "_dial_data": dial_data,
-                "_endpoint": _number_from_channel(channel),
+                "_endpoint": endpoint,
             }
         )
 
@@ -260,6 +267,12 @@ def _merge_call_legs(legs: list[dict[str, str]]) -> dict[str, str]:
     internal = next((leg for leg in legs if leg["trunk"] == "-" and leg.get("_endpoint")), None)
     if outgoing:
         merged = dict(outgoing)
+        out_endpoint = outgoing.get("_endpoint", "")
+        int_endpoint = internal.get("_endpoint", "") if internal else ""
+        if int_endpoint and re.fullmatch(r"\d{1,6}", int_endpoint):
+            merged["from"] = int_endpoint
+        elif out_endpoint and re.fullmatch(r"\d{1,6}", out_endpoint):
+            merged["from"] = out_endpoint
         merged["status"] = _best_call_status(legs)
         merged["status_class"] = _best_call_status_class(legs)
         merged["duration"] = _longest_duration(legs)
