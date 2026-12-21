@@ -680,6 +680,18 @@ def initialize_schema() -> None:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_updated_at ON cdr_raw (updated_at DESC)")
             cursor.execute(
                 """
+                CREATE TABLE IF NOT EXISTS voicemail_mailboxes (
+                    id BIGSERIAL PRIMARY KEY,
+                    name VARCHAR(120) NOT NULL,
+                    mailbox VARCHAR(32) NOT NULL UNIQUE,
+                    pin VARCHAR(32) NOT NULL,
+                    email VARCHAR(200) NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cursor.execute(
+                """
                 INSERT INTO softphone_settings (
                     id, enabled, websocket_url, sip_domain, display_name_prefix, public_host,
                     stun_urls, turn_urls, turn_username, turn_credential, note

@@ -12,6 +12,7 @@ from app.core.settings import get_settings
 from app.services.asterisk import sync_asterisk_config
 from app.services.call_routing import delete_call_routing_rule, list_call_routing_item_rules, save_call_routing_rule
 from app.services.inbound_routes import list_inbound_routes
+from app.services.voicemail import create_voicemail_mailbox, delete_voicemail_mailbox, list_voicemail_mailboxes
 from app.web import render_template
 
 
@@ -37,8 +38,46 @@ def voicemail_page(
         routes=list_inbound_routes(connection),
         extensions=_list_extensions(connection),
         voicemail_rules=rules,
+        custom_mailboxes=list_voicemail_mailboxes(connection),
         messages=_list_voicemail_messages(),
     )
+
+
+@router.post("/welcome-messages/mailboxes/create")
+def create_mailbox_from_ui(
+    name: str = Form(...),
+    mailbox: str = Form(...),
+    pin: str = Form(default=""),
+    email: str = Form(default=""),
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    try:
+        created = create_voicemail_mailbox(connection, name=name, mailbox=mailbox, pin=pin, email=email)
+        reload_result = sync_asterisk_config(connection)
+        params = urlencode(
+            {
+                "result": "success",
+                "detail": f"Created voicemail mailbox {created['name']} ({created['mailbox']}). Asterisk reload: {reload_result['status']}.",
+            }
+        )
+    except (ValueError, psycopg.errors.UniqueViolation) as exc:
+        msg = "That mailbox number already exists." if isinstance(exc, psycopg.errors.UniqueViolation) else str(exc)
+        params = urlencode({"result": "error", "detail": msg})
+    return RedirectResponse(url=f"/welcome-messages?{params}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/welcome-messages/mailboxes/{mailbox_id}/delete")
+def delete_mailbox_from_ui(
+    mailbox_id: int,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    deleted = delete_voicemail_mailbox(connection, mailbox_id)
+    if deleted:
+        reload_result = sync_asterisk_config(connection)
+        params = urlencode({"result": "success", "detail": f"Voicemail mailbox deleted. Asterisk reload: {reload_result['status']}."})
+    else:
+        params = urlencode({"result": "error", "detail": "Voicemail mailbox not found."})
+    return RedirectResponse(url=f"/welcome-messages?{params}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/welcome-messages/create")

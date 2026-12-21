@@ -13,6 +13,7 @@ from app.services.audio import save_queue_moh
 from app.services.extensions import list_extensions
 from app.services.queues import create_queue, delete_queue, list_queues
 from app.services.user_management import list_groups
+from app.services.voicemail import list_voicemail_mailboxes
 from app.web import render_template
 
 
@@ -41,6 +42,7 @@ def queues_page(
         queues=list_queues(connection),
         extensions=list_extensions(connection),
         groups=list_groups(connection),
+        voicemail_mailboxes=list_voicemail_mailboxes(connection),
     )
 
 

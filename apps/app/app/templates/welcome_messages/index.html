@@ -12,6 +12,49 @@
   <div class="panel voicemail-setup">
     <div class="section-header">
       <div class="section-copy">
+        <h3>Create Voicemail Mailbox</h3>
+        <p>Create dedicated voicemail mailboxes (e.g. Sales VM, Support VM) to select in Queues or Inbound routes.</p>
+      </div>
+    </div>
+    <form method="post" action="/welcome-messages/mailboxes/create" class="voicemail-form" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
+      <label>
+        <span>Mailbox Name</span>
+        <input type="text" name="name" placeholder="Sales Voicemail" required>
+      </label>
+      <label>
+        <span>Mailbox Number</span>
+        <input type="text" name="mailbox" placeholder="9001" required>
+      </label>
+      <label>
+        <span>PIN (optional)</span>
+        <input type="text" name="pin" placeholder="Same as mailbox">
+      </label>
+      <label>
+        <span>Email (optional)</span>
+        <input type="text" name="email" placeholder="sales@company.com">
+      </label>
+      <button type="submit">Create Mailbox</button>
+    </form>
+    {% if custom_mailboxes %}
+    <div class="voicemail-rule-list" style="margin-top:14px;">
+      {% for mb in custom_mailboxes %}
+      <article class="voicemail-rule">
+        <div>
+          <strong>{{ mb.name }} · {{ mb.mailbox }}</strong>
+          <span>PIN: {{ mb.pin }}{% if mb.email %} · {{ mb.email }}{% endif %}</span>
+        </div>
+        <form method="post" action="/welcome-messages/mailboxes/{{ mb.id }}/delete" onsubmit="return confirm('Delete voicemail mailbox {{ mb.mailbox }}?');">
+          <button type="submit" class="danger">Delete</button>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="panel voicemail-setup">
+    <div class="section-header">
+      <div class="section-copy">
         <h3>Voicemail</h3>
         <p>Send missed calls to a mailbox so the team can listen later.</p>
       </div>
@@ -30,7 +73,10 @@
       <label>
         <span>Send voicemail to</span>
         <select name="mailbox" required>
-          <option value="">Choose user mailbox</option>
+          <option value="">Choose mailbox</option>
+          {% for mb in custom_mailboxes %}
+          <option value="{{ mb.mailbox }}">{{ mb.name }} · {{ mb.mailbox }} (Custom)</option>
+          {% endfor %}
           {% for extension in extensions %}
           <option value="{{ extension.extension }}">{{ extension.display_name }} · {{ extension.extension }}</option>
           {% endfor %}

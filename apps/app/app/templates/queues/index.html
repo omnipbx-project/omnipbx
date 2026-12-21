@@ -174,11 +174,17 @@
                 <label for="voicemail_mailbox">Voicemail fallback</label>
                 <select id="voicemail_mailbox" name="voicemail_mailbox">
                   <option value="">None (disabled)</option>
-                  {% for item in extensions %}
-                  <option value="{{ item.extension }}">{{ item.display_name }} ({{ item.extension }})</option>
+                  {% for mb in voicemail_mailboxes %}
+                  <option value="{{ mb.mailbox }}">{{ mb.name }} ({{ mb.mailbox }})</option>
                   {% endfor %}
                 </select>
-                <small class="q-help">Auto-enables voicemail when a mailbox is selected.</small>
+                <small class="q-help">
+                  {% if voicemail_mailboxes %}
+                    Auto-enables voicemail when a mailbox is selected.
+                  {% else %}
+                    No custom mailboxes yet — <a href="/welcome-messages" style="color:#60a5fa;">create one in Voicemail</a>.
+                  {% endif %}
+                </small>
               </div>
               <div class="field">
                 <label for="moh_file">Music on hold (.wav)</label>
