@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.settings import get_settings
-from app.services.api_push import dispatch_realtime_call_event
 from app.services.setup import get_system_settings
 
 
@@ -242,8 +241,6 @@ class LiveEventHub:
             if event_id in self._sent_call_events:
                 return
             self._sent_call_events[event_id] = now
-        # CRM realtime event dispatch disabled
-        # dispatch_realtime_call_event(_with_local_timestamp(event))
 
     def _normalize_call_event(self, event: dict[str, object], seen_at: float) -> dict[str, object]:
         linkedid = str(event.get("linkedid") or event.get("uniqueid") or "")

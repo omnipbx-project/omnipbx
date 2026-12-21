@@ -28,7 +28,6 @@ NAV_SECTIONS = [
             {"href": "/call-quality", "label": "Call Quality", "icon": "◈"},
             {"href": "/status", "label": "Advanced", "icon": "◇"},
             {"href": "/erp-integration", "label": "CRM / ERP API", "icon": "⇄"},
-            # {"href": "/crm-integration", "label": "CRM Integration", "icon": "⇄"},
         ],
     },
 ]
@@ -107,10 +106,6 @@ def render_template(
             "placeholder": "Search CRM / ERP clients...",
             "label": "Search CRM / ERP clients",
         },
-        # "/crm-integration": {
-        #     "placeholder": "Search CRM integration...",
-        #     "label": "Search CRM integration",
-        # },
     }
     topbar_search = context.pop(
         "topbar_search",

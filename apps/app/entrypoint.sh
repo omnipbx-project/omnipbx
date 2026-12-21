@@ -123,4 +123,9 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
-exec uvicorn app.main:app --host 0.0.0.0 --port "${OMNIPBX_HTTP_PORT}" --reload
+UVICORN_ARGS=(--host 0.0.0.0 --port "${OMNIPBX_HTTP_PORT}" --timeout-graceful-shutdown 5)
+if [[ "${OMNIPBX_DEV_RELOAD:-0}" = "1" ]]; then
+  UVICORN_ARGS+=(--reload)
+fi
+
+exec uvicorn app.main:app "${UVICORN_ARGS[@]}"

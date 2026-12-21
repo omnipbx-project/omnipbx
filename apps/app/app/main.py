@@ -8,9 +8,6 @@ from app.api.system import router as system_router
 from app.core.db import initialize_schema
 from app.core.settings import get_settings
 from app.features.admin_accounts.ui import router as admin_accounts_ui_router
-# CRM integration temporarily disabled for rebuild
-# from app.features.api_push.api import router as api_push_api_router
-# from app.features.api_push.ui import router as api_push_ui_router
 from app.features.audit_log.ui import router as audit_log_ui_router
 from app.features.auto_dialer.ui import router as auto_dialer_ui_router
 from app.features.backup_restore.ui import router as backup_restore_ui_router
@@ -21,7 +18,6 @@ from app.features.call_records.ui import router as call_records_ui_router
 from app.features.call_routing.ui import router as call_routing_ui_router
 from app.features.call_logs.api import router as call_logs_api_router
 from app.features.call_logs.ui import router as call_logs_ui_router
-# from app.features.crm_api.api import router as crm_api_router
 from app.features.erp_api.api import router as erp_api_router
 from app.features.erp_api.ui import router as erp_ui_router
 from app.features.dashboard.ui import router as dashboard_ui_router
@@ -52,9 +48,7 @@ from app.features.working_hours.api import router as working_hours_api_router
 from app.features.working_hours.ui import router as working_hours_ui_router
 from app.services.auto_dialer import start_auto_dialer_worker, stop_auto_dialer_worker
 from app.services.asterisk import sync_asterisk_config
-# from app.services.api_push import start_api_push_worker
 from app.services.auth import AUTH_COOKIE_NAME, has_admin_users, resolve_session
-# from app.services.crm_api import is_valid_crm_api_key
 from app.services.live_events import live_event_hub
 from app.services.permissions import features_for_principal, first_allowed_path, has_feature, required_feature
 from app.services.security import request_security_decision
@@ -83,7 +77,6 @@ async def lifespan(_: FastAPI):
         sync_dynamic_host_ip(connection)
         sync_asterisk_config(connection, reload_config=True)
         write_caddyfile(render_caddyfile(get_system_settings(connection)))
-    # start_api_push_worker()  # CRM integration disabled
     start_network_sync_worker()
     live_event_hub.set_snapshot_loader(_collect_live_snapshot)
     live_event_hub.refresh_snapshot_async("startup")
@@ -114,8 +107,6 @@ app.include_router(setup_ui_router)
 app.include_router(settings_ui_router)
 app.include_router(auth_ui_router)
 app.include_router(admin_accounts_ui_router)
-# app.include_router(api_push_api_router)
-# app.include_router(api_push_ui_router)
 app.include_router(audit_log_ui_router)
 app.include_router(auto_dialer_ui_router)
 app.include_router(callbacks_api_router)
@@ -124,7 +115,6 @@ app.include_router(call_records_ui_router)
 app.include_router(call_routing_ui_router)
 app.include_router(call_logs_api_router)
 app.include_router(call_logs_ui_router)
-# app.include_router(crm_api_router)
 app.include_router(erp_api_router)
 app.include_router(erp_ui_router)
 app.include_router(dashboard_ui_router)
@@ -189,14 +179,6 @@ async def setup_guard(request: Request, call_next):
         # Third-party CRM / ERP API routes handle their own mandatory X-API-Key / signed URL auth
         if path.startswith("/api/v1/erp"):
             return await call_next(request)
-
-        # CRM integration API/screen-pop routes disabled
-        # if path.startswith("/crm-api"):
-        #     ...
-        # if path.startswith("/api/call-recordings"):
-        #     ...
-        # if path == "/api-push/screen-pop/events":
-        #     ...
 
         if path.startswith(public_prefixes):
             return await call_next(request)

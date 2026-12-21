@@ -73,8 +73,6 @@ NAV_FEATURES = {
     "/network": "status:view",
     "/call-quality": "reports:view",
     "/status": "status:view",
-    "/api-push": "api_push:view",
-    "/crm-integration": "crm_integration:view",
     "/erp-integration": "crm_integration:view",
 }
 
@@ -221,12 +219,8 @@ def required_feature(method: str, path: str) -> str | None:
         if not write:
             return "backup_restore:view"
         return "backup_restore:restore" if path.endswith("/restore") else "backup_restore:backup"
-    if path.startswith(("/api-push", "/crm-integration", "/erp-integration")):
-        if not write:
-            return "crm_integration:view" if path.startswith(("/crm-integration", "/erp-integration")) else "api_push:view"
-        return "crm_integration:manage" if path.startswith(("/crm-integration", "/erp-integration")) else (
-            "api_push:send_test" if "test" in path or path.endswith("/run") else "api_push:manage"
-        )
+    if path.startswith("/erp-integration"):
+        return "crm_integration:manage" if write else "crm_integration:view"
     if path.startswith("/admin-accounts"):
         return "admin_accounts:manage" if write else "admin_accounts:view"
     if path == "/api/softphone/bootstrap":

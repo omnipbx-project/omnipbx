@@ -471,9 +471,9 @@ def erp_list_cdr(
         params["disposition"] = disposition.strip().upper()
 
     if has_recording is True:
-        where.append("COALESCE(recordingfile, '') <> ''")
+        where.append("COALESCE(recordingfile, '') <> '' AND COALESCE(billsec, 0) > 0")
     elif has_recording is False:
-        where.append("COALESCE(recordingfile, '') = ''")
+        where.append("(COALESCE(recordingfile, '') = '' OR COALESCE(billsec, 0) <= 0)")
 
     decoded = decode_cursor(cursor_token)
     if decoded:
@@ -511,6 +511,8 @@ def erp_list_cdr(
     data: list[dict[str, Any]] = []
     for r in page_rows:
         rec = str(r.get("recordingfile") or "").strip()
+        billsec_val = int(r.get("billsec") or 0)
+        has_rec = bool(rec and billsec_val > 0)
         rec_id = str(r.get("linkedid") or r.get("uniqueid") or "")
         agent_ext = str(
             r.get("callee_extension")
@@ -532,13 +534,13 @@ def erp_list_cdr(
                 "trunk_name": str(r.get("trunk_name") or ""),
                 "disposition": str(r.get("disposition") or ""),
                 "duration": int(r.get("duration") or 0),
-                "billsec": int(r.get("billsec") or 0),
+                "billsec": billsec_val,
                 "call_at": c_dt.isoformat() if isinstance(c_dt, datetime) else str(c_dt or ""),
-                "has_recording": bool(rec),
-                "recording_format": "wav" if rec else None,
-                "signed_url_endpoint": f"{base_url}/api/v1/erp/recordings/{rec_id}/signed-url" if rec else None,
-                "recording_url": f"{base_url}/api/v1/erp/recordings/{rec_id}/stream" if rec else None,
-                "download_url": f"{base_url}/api/v1/erp/recordings/{rec_id}/download" if rec else None,
+                "has_recording": has_rec,
+                "recording_format": "wav" if has_rec else None,
+                "signed_url_endpoint": f"{base_url}/api/v1/erp/recordings/{rec_id}/signed-url" if has_rec else None,
+                "recording_url": f"{base_url}/api/v1/erp/recordings/{rec_id}/stream" if has_rec else None,
+                "download_url": f"{base_url}/api/v1/erp/recordings/{rec_id}/download" if has_rec else None,
             }
         )
 

@@ -927,8 +927,8 @@ def render_trunk_dialplan(
                 " same => n(allowed),NoOp(Outbound caller allowed)\n"
                 f" same => n,Set(CDR(trunk_name)={trunk_name})\n"
                 f" same => n,Set(OUTNUM={send_prefix}${{EXTEN:{strip_digits}}})\n"
-                f"{_render_trunk_caller_id_line(trunk)}"
                 f"{_render_recording_lines(recording_extensions, target_variable='OUTNUM')}"
+                f"{_render_trunk_caller_id_line(trunk)}"
                 f" same => n,Dial({_outbound_trunk_dial_target(str(trunk_name), trunk)},60)\n"
                 " same => n,Hangup()\n\n"
             )
@@ -948,8 +948,8 @@ def render_trunk_dialplan(
                 " same => n,Set(CDR(caller_extension)=${CALLERID(num)})\n"
                 f" same => n,Set(CDR(trunk_name)={name})\n"
                 f" same => n,Set(OUTNUM=${{EXTEN:{prefix_len}}})\n"
-                f"{_render_trunk_caller_id_line(trunk)}"
                 f"{_render_recording_lines(recording_extensions, target_variable='OUTNUM')}"
+                f"{_render_trunk_caller_id_line(trunk)}"
                 f" same => n,Dial(PJSIP/${{OUTNUM}}@{name},60)\n"
                 " same => n,Hangup()\n\n"
             )
