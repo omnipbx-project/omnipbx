@@ -15,6 +15,7 @@ from app.services.ivrs import list_ivrs
 from app.services.queues import list_queues
 from app.services.ring_groups import list_ring_groups
 from app.services.trunks import list_trunks
+from app.services.user_management import list_groups
 from app.web import render_template
 
 
@@ -45,6 +46,7 @@ def inbound_routes_page(
         queues=list_queues(connection),
         ivrs=list_ivrs(connection),
         ring_groups=list_ring_groups(connection),
+        groups=list_groups(connection),
         edit_route=edit_route,
         edit_destination_values=edit_destination_values,
         result=result,
@@ -64,6 +66,7 @@ async def create_inbound_route_from_ui(
         destination_type, destination_values = _resolve_destination(
             str(form.get("destination_type", "")),
             _split_form_values(form.getlist("destination_value")),
+            connection,
         )
         payload = InboundRouteCreate(
             name=str(form.get("name", "")),
@@ -102,6 +105,7 @@ async def update_inbound_route_from_ui(
         destination_type, destination_values = _resolve_destination(
             str(form.get("destination_type", "")),
             _split_form_values(form.getlist("destination_value")),
+            connection,
         )
         payload = InboundRouteCreate(
             name=str(form.get("new_name", "")),
@@ -154,8 +158,34 @@ def delete_inbound_route_from_ui(
     return RedirectResponse(url=f"/inbound-routes?{params}", status_code=status.HTTP_303_SEE_OTHER)
 
 
-def _resolve_destination(raw_type: str, raw_values: list[str]) -> tuple[str, list[str]]:
+def _resolve_destination(
+    raw_type: str,
+    raw_values: list[str],
+    connection: psycopg.Connection | None = None,
+) -> tuple[str, list[str]]:
     clean_type = raw_type.strip()
+    if clean_type == "group":
+        if not raw_values:
+            raise ValueError("Select at least one group destination.")
+        if connection is None:
+            raise ValueError("Database connection required to resolve group members.")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT DISTINCT ext.extension
+                FROM user_profiles profile
+                JOIN user_groups group_row ON group_row.id = profile.group_id
+                JOIN extensions ext ON ext.extension = profile.extension
+                WHERE group_row.name = ANY(%s)
+                  AND ext.enabled = TRUE
+                ORDER BY ext.extension
+                """,
+                (raw_values,),
+            )
+            members = [str(row[0]) for row in cursor.fetchall()]
+        if not members:
+            raise ValueError("Selected group(s) have no enabled extensions assigned.")
+        return "extension", members
     if clean_type != "queue_or_ring_group":
         return clean_type, raw_values
     if not raw_values:
