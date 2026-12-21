@@ -13,7 +13,6 @@ from app.services.asterisk import sync_asterisk_config
 from app.services.inbound_routes import create_inbound_route, delete_inbound_route, list_inbound_routes, update_inbound_route
 from app.services.ivrs import list_ivrs
 from app.services.queues import list_queues
-from app.services.ring_groups import list_ring_groups
 from app.services.trunks import list_trunks
 from app.services.user_management import list_groups
 from app.web import render_template
@@ -45,7 +44,6 @@ def inbound_routes_page(
         extensions=list_extensions(connection),
         queues=list_queues(connection),
         ivrs=list_ivrs(connection),
-        ring_groups=list_ring_groups(connection),
         groups=list_groups(connection),
         edit_route=edit_route,
         edit_destination_values=edit_destination_values,
@@ -186,24 +184,11 @@ def _resolve_destination(
         if not members:
             raise ValueError("Selected group(s) have no enabled extensions assigned.")
         return "extension", members
-    if clean_type != "queue_or_ring_group":
+    if clean_type != "queue":
         return clean_type, raw_values
     if not raw_values:
-        raise ValueError("Select at least one queue or ring group destination.")
-    resolved_types: set[str] = set()
-    cleaned_values: list[str] = []
-    for item in raw_values:
-        if item.startswith("queue:"):
-            resolved_types.add("queue")
-            cleaned_values.append(item.split(":", 1)[1].strip())
-        elif item.startswith("ring_group:"):
-            resolved_types.add("ring_group")
-            cleaned_values.append(item.split(":", 1)[1].strip())
-        else:
-            cleaned_values.append(item)
-    if len(resolved_types) > 1:
-        raise ValueError("Select either Queue(s) or Ring Group(s) for a single route, not both.")
-    return next(iter(resolved_types), "queue"), cleaned_values
+        raise ValueError("Select at least one queue destination.")
+    return "queue", [item.split(":", 1)[1].strip() if item.startswith("queue:") else item for item in raw_values]
 
 
 def _split_form_values(value: object) -> list[str]:

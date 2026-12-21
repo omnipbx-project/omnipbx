@@ -31,8 +31,6 @@ from app.features.live_overview.service import collect_live_overview
 from app.features.live_overview.ui import router as live_overview_ui_router
 from app.features.queues.api import router as queues_api_router
 from app.features.queues.ui import router as queues_ui_router
-from app.features.ring_groups.api import router as ring_groups_api_router
-from app.features.ring_groups.ui import router as ring_groups_ui_router
 from app.features.setup.ui import router as setup_ui_router
 from app.features.settings.ui import router as settings_ui_router
 from app.features.softphone.api import router as softphone_api_router
@@ -127,8 +125,6 @@ app.include_router(ivrs_ui_router)
 app.include_router(live_overview_ui_router)
 app.include_router(queues_api_router)
 app.include_router(queues_ui_router)
-app.include_router(ring_groups_api_router)
-app.include_router(ring_groups_ui_router)
 app.include_router(backup_restore_ui_router)
 app.include_router(softphone_api_router)
 app.include_router(softphone_ui_router)

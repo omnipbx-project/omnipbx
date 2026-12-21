@@ -66,8 +66,8 @@ CALL_ROUTING_SECTIONS = [
             },
             {
                 "slug": "call-queues",
-                "title": "Queues & Ring Groups",
-                "description": "Keep callers waiting in a queue or ring several team members together.",
+                "title": "Call Queues",
+                "description": "Ring everyone at once, in order, or keep callers waiting with hold music.",
                 "href": "/queues",
                 "status": "Ready",
             },

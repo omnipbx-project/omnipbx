@@ -13,7 +13,6 @@ from app.services.audio import normalize_sound_name, save_custom_sound
 from app.services.extensions import list_extensions
 from app.services.ivrs import create_ivr, delete_ivr, list_ivrs
 from app.services.queues import list_queues
-from app.services.ring_groups import list_ring_groups
 from app.services.trunks import list_trunks
 from app.web import render_template
 
@@ -54,7 +53,7 @@ def ivrs_page(
         extensions=list_extensions(connection),
         trunks=list_trunks(connection),
         queues=list_queues(connection),
-        ring_groups=list_ring_groups(connection),
+        ring_groups=[],
     )
 
 
