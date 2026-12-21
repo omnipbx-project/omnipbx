@@ -123,7 +123,14 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
-UVICORN_ARGS=(--host 0.0.0.0 --port "${OMNIPBX_HTTP_PORT}" --timeout-graceful-shutdown 5)
+UVICORN_ARGS=(
+  --host 0.0.0.0
+  --port "${OMNIPBX_HTTP_PORT}"
+  --loop uvloop
+  --http httptools
+  --no-access-log
+  --timeout-graceful-shutdown 5
+)
 if [[ "${OMNIPBX_DEV_RELOAD:-0}" = "1" ]]; then
   UVICORN_ARGS+=(--reload)
 fi

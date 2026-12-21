@@ -1,12 +1,45 @@
 from collections.abc import Generator
 import secrets
+import threading
 
 import psycopg
 
 from app.core.settings import get_settings
 
+try:
+    from psycopg_pool import ConnectionPool
+except ImportError:  # Graceful fallback until image rebuild installs psycopg_pool
+    ConnectionPool = None  # type: ignore[assignment,misc]
+
+_pool_lock = threading.Lock()
+_pool: object | None = None
+
+
+def _get_pool():
+    global _pool
+    if ConnectionPool is None:
+        return None
+    if _pool is not None:
+        return _pool
+    with _pool_lock:
+        if _pool is None:
+            settings = get_settings()
+            _pool = ConnectionPool(
+                settings.db_dsn,
+                min_size=2,
+                max_size=20,
+                kwargs={"autocommit": True},
+                open=True,
+            )
+    return _pool
+
 
 def get_connection() -> Generator[psycopg.Connection, None, None]:
+    pool = _get_pool()
+    if pool is not None:
+        with pool.connection() as connection:
+            yield connection
+        return
     settings = get_settings()
     with psycopg.connect(settings.db_dsn, autocommit=True) as connection:
         yield connection
@@ -642,6 +675,9 @@ def initialize_schema() -> None:
                 """
             )
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_api_push_delivery_logs_created_at ON api_push_delivery_logs (created_at DESC)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_src ON cdr_raw (src)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_dst ON cdr_raw (dst)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_updated_at ON cdr_raw (updated_at DESC)")
             cursor.execute(
                 """
                 INSERT INTO softphone_settings (
