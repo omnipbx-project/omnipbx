@@ -12,6 +12,7 @@ from app.services.asterisk import sync_asterisk_config
 from app.services.audio import save_queue_moh
 from app.services.extensions import list_extensions
 from app.services.queues import create_queue, delete_queue, list_queues
+from app.services.user_management import list_groups
 from app.web import render_template
 
 
@@ -39,11 +40,44 @@ def queues_page(
         detail=detail,
         queues=list_queues(connection),
         extensions=list_extensions(connection),
+        groups=list_groups(connection),
     )
 
 
+def _resolve_queue_members(
+    connection: psycopg.Connection,
+    *,
+    member_type: str,
+    member_values: list[str],
+    members_csv: str,
+) -> list[str]:
+    clean_type = member_type.strip().lower()
+    if clean_type == "group" and member_values:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT DISTINCT ext.extension
+                FROM user_profiles profile
+                JOIN user_groups group_row ON group_row.id = profile.group_id
+                JOIN extensions ext ON ext.extension = profile.extension
+                WHERE group_row.name = ANY(%s)
+                  AND ext.enabled = TRUE
+                ORDER BY ext.extension
+                """,
+                (member_values,),
+            )
+            members = [str(row[0]) for row in cursor.fetchall()]
+        if not members:
+            raise ValueError("Selected group(s) have no enabled extensions assigned.")
+        return members
+    if member_values:
+        return [v.strip() for v in member_values if v.strip()]
+    return _parse_members_csv(members_csv)
+
+
 @router.post("/queues/create")
-def create_queue_from_ui(
+async def create_queue_from_ui(
+    request: Request,
     name: str = Form(...),
     extension: str = Form(...),
     strategy: str = Form(default="ringall"),
@@ -51,19 +85,28 @@ def create_queue_from_ui(
     retry: int = Form(default=5),
     wrapuptime: int = Form(default=0),
     max_wait_time_raw: str = Form(default=""),
+    member_type: str = Form(default="extension"),
     members_csv: str = Form(default=""),
     voicemail_mailbox: str = Form(default=""),
     announce_position_raw: str | None = Form(default=None),
     enabled_raw: str | None = Form(default=None),
-    voicemail_enabled_raw: str | None = Form(default=None),
     moh_file: UploadFile | None = File(default=None),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
+    form = await request.form()
+    selected_members = [str(v).strip() for v in form.getlist("member_value") if str(v).strip()]
+    clean_vm = voicemail_mailbox.strip()
     try:
         moh_file_name = None
         musicclass = "default"
         if moh_file and moh_file.filename:
             moh_file_name, musicclass = save_queue_moh(moh_file, name)
+        resolved_members = _resolve_queue_members(
+            connection,
+            member_type=member_type,
+            member_values=selected_members,
+            members_csv=members_csv,
+        )
         payload = QueueCreate(
             name=name,
             extension=extension,
@@ -76,9 +119,9 @@ def create_queue_from_ui(
             musicclass=musicclass,
             moh_file_name=moh_file_name,
             enabled=enabled_raw is not None,
-            voicemail_enabled=voicemail_enabled_raw is not None,
-            voicemail_mailbox=voicemail_mailbox or None,
-            members=_parse_members_csv(members_csv),
+            voicemail_enabled=bool(clean_vm),
+            voicemail_mailbox=clean_vm or None,
+            members=resolved_members,
         )
         record = create_queue(connection, payload)
     except (ValidationError, psycopg.errors.UniqueViolation, ValueError) as exc:

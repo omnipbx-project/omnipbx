@@ -1,6 +1,45 @@
 {% from "_ui_macros.html" import empty_state, stat_card %}
 {% extends "base.html" %}
 {% block content %}
+<style>
+  [data-queue-member-picker] { position: relative; width: 100%; }
+  [data-queue-member-picker] .routing-target-trigger {
+    width: 100%; min-height: 44px; padding: 8px 14px; border-radius: 10px;
+    border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.72);
+    color: #f1f5f9; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; font-size: 13.5px; font-weight: 500; cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+  [data-queue-member-picker] .routing-target-trigger:hover { border-color: rgba(96,165,250,0.55); background: rgba(15,23,42,0.9); }
+  [data-queue-member-picker] .routing-target-trigger[aria-expanded="true"] { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+  [data-queue-member-picker] .routing-target-trigger strong { font-size: 13px; opacity: 0.75; transition: transform 0.15s ease; }
+  [data-queue-member-picker] .routing-target-trigger[aria-expanded="true"] strong { transform: rotate(180deg); }
+  [data-queue-member-picker] .routing-target-menu {
+    position: relative; top: auto; left: auto; width: 100%; max-width: 100%;
+    margin-top: 8px; padding: 12px; border-radius: 12px;
+    border: 1px solid rgba(148,163,184,0.22); background: rgba(15,23,42,0.96);
+    box-shadow: 0 18px 40px rgba(2,6,23,0.5); box-sizing: border-box; z-index: 20;
+  }
+  [data-queue-member-picker] .routing-target-options {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 4px;
+  }
+  [data-queue-member-picker] .routing-target-options[hidden] { display: none !important; }
+  [data-queue-member-picker] .routing-target-option {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 9px; border: 1px solid rgba(148,163,184,0.18);
+    background: rgba(30,41,59,0.55); color: #e2e8f0; cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  [data-queue-member-picker] .routing-target-option:hover { border-color: rgba(96,165,250,0.45); background: rgba(30,41,59,0.92); }
+  [data-queue-member-picker] .routing-target-option.selected { border-color: #3b82f6; background: rgba(59,130,246,0.18); color: #f8fafc; }
+  [data-queue-member-picker] .routing-target-option input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: #3b82f6; flex-shrink: 0; }
+  [data-queue-member-picker] .routing-target-option span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; line-height: 1.25; }
+  [data-queue-member-picker] .routing-target-option small { font-size: 11.5px; font-weight: 400; color: rgba(148,163,184,0.9); }
+  [data-queue-member-picker] .routing-target-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.16); }
+  [data-queue-member-picker] .routing-target-actions button { height: 32px; padding: 0 14px; border-radius: 7px; font-size: 12.5px; font-weight: 600; }
+  .q-help { display: block; margin-top: 4px; font-size: 11.5px; color: rgba(148,163,184,0.78); }
+</style>
 {% if result %}
 <div class="notice {{ result }}">
   <strong>{{ result|capitalize }}</strong>
@@ -68,47 +107,131 @@
             <input id="timeout" type="text" name="timeout" value="20">
           </div>
         </div>
-        <div class="field">
-          <label for="members_csv">Members (extensions)</label>
-          <input id="members_csv" type="text" name="members_csv" placeholder="308,309,1001">
+        <div class="field-grid two">
+          <div class="field">
+            <label for="member_type">Member Type</label>
+            <select id="member_type" name="member_type" data-queue-member-type>
+              <option value="extension">Extension</option>
+              <option value="group">Group</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Selected Members</label>
+            <div class="routing-target-picker" data-queue-member-picker>
+              <button type="button" class="routing-target-trigger" data-queue-member-trigger aria-expanded="false">
+                <span data-queue-member-label>Select members</span>
+                <strong>⌄</strong>
+              </button>
+              <div class="routing-target-menu" data-queue-member-menu hidden>
+                <div class="routing-target-options" data-member-kind="extension">
+                  {% for item in extensions %}
+                  <label class="routing-target-option">
+                    <input type="checkbox" name="member_value" value="{{ item.extension }}" data-label="{{ item.display_name }} ({{ item.extension }})">
+                    <span>{{ item.display_name }} <small>{{ item.extension }}</small></span>
+                  </label>
+                  {% else %}
+                  <span class="muted">No extensions created yet.</span>
+                  {% endfor %}
+                </div>
+                <div class="routing-target-options" data-member-kind="group" hidden>
+                  {% for item in groups %}
+                  <label class="routing-target-option">
+                    <input type="checkbox" name="member_value" value="{{ item.name }}" data-label="{{ item.name }} ({{ item.user_count }} users)">
+                    <span>{{ item.name }} <small>{{ item.user_count }} users</small></span>
+                  </label>
+                  {% else %}
+                  <span class="muted">No groups created yet.</span>
+                  {% endfor %}
+                </div>
+                <div class="routing-target-actions">
+                  <button type="button" class="secondary" data-queue-member-clear>Clear</button>
+                  <button type="button" data-queue-member-ok>OK</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <details style="border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px 12px; background:rgba(15,23,42,0.35);">
+        <details style="border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:12px 14px; background:rgba(15,23,42,0.35);">
           <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#cbd5e1;">Advanced Options (optional)</summary>
           <div class="stack" style="margin-top:12px;">
             <div class="field-grid three">
               <div class="field">
                 <label for="retry">Retry (sec)</label>
                 <input id="retry" type="text" name="retry" value="5">
+                <small class="q-help">Wait time before ringing agents again.</small>
               </div>
               <div class="field">
                 <label for="wrapuptime">Wrap-up time (sec)</label>
                 <input id="wrapuptime" type="text" name="wrapuptime" value="0">
+                <small class="q-help">Rest gap for an agent after ending a call.</small>
               </div>
               <div class="field">
                 <label for="max_wait_time_raw">Max wait time (sec)</label>
                 <input id="max_wait_time_raw" type="text" name="max_wait_time_raw" placeholder="60">
+                <small class="q-help">Maximum time a caller waits before fallback.</small>
               </div>
             </div>
             <div class="field-grid two">
               <div class="field">
-                <label for="voicemail_mailbox">Voicemail mailbox</label>
-                <input id="voicemail_mailbox" type="text" name="voicemail_mailbox" placeholder="1001">
+                <label for="voicemail_mailbox">Voicemail fallback</label>
+                <select id="voicemail_mailbox" name="voicemail_mailbox">
+                  <option value="">None (disabled)</option>
+                  {% for item in extensions %}
+                  <option value="{{ item.extension }}">{{ item.display_name }} ({{ item.extension }})</option>
+                  {% endfor %}
+                </select>
+                <small class="q-help">Auto-enables voicemail when a mailbox is selected.</small>
               </div>
               <div class="field">
                 <label for="moh_file">Music on hold (.wav)</label>
                 <input id="moh_file" type="file" name="moh_file" accept=".wav">
+                <small class="q-help">Custom audio callers hear while waiting.</small>
               </div>
             </div>
             <label class="checkbox-row">
               <input type="checkbox" name="announce_position_raw">
-              Announce caller position in queue
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" name="voicemail_enabled_raw">
-              Enable queue voicemail
+              Announce caller position in queue <small class="q-help" style="display:inline; margin-left:4px;">(tell callers their turn in line)</small>
             </label>
           </div>
         </details>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const typeSelect = document.querySelector("[data-queue-member-type]");
+  const picker = document.querySelector("[data-queue-member-picker]");
+  if (!typeSelect || !picker) return;
+  const trigger = picker.querySelector("[data-queue-member-trigger]");
+  const menu = picker.querySelector("[data-queue-member-menu]");
+  const label = picker.querySelector("[data-queue-member-label]");
+  const activeGroup = () => picker.querySelector(`.routing-target-options[data-member-kind="${typeSelect.value}"]`);
+  const updateLabel = () => {
+    const g = activeGroup();
+    const vals = g ? Array.from(g.querySelectorAll('input[type="checkbox"]:checked')).map((i) => i.dataset.label || i.value) : [];
+    label.textContent = vals.length ? vals.join(", ") : "Select members";
+  };
+  const sync = () => {
+    picker.querySelectorAll(".routing-target-options").forEach((g) => {
+      const vis = g.dataset.memberKind === typeSelect.value;
+      g.hidden = !vis;
+      if (!vis) g.querySelectorAll('input[type="checkbox"]').forEach((i) => { i.checked = false; i.closest(".routing-target-option")?.classList.remove("selected"); });
+    });
+    updateLabel();
+  };
+  const closeMenu = () => { menu.hidden = true; trigger.setAttribute("aria-expanded", "false"); };
+  trigger.addEventListener("click", () => { const open = menu.hidden; menu.hidden = !open; trigger.setAttribute("aria-expanded", String(open)); });
+  picker.querySelector("[data-queue-member-ok]").addEventListener("click", closeMenu);
+  picker.querySelector("[data-queue-member-clear]").addEventListener("click", () => {
+    const g = activeGroup();
+    if (g) g.querySelectorAll('input[type="checkbox"]').forEach((i) => { i.checked = false; i.closest(".routing-target-option")?.classList.remove("selected"); });
+    updateLabel();
+  });
+  picker.querySelectorAll('input[type="checkbox"]').forEach((i) => {
+    i.addEventListener("change", () => { i.closest(".routing-target-option")?.classList.toggle("selected", i.checked); updateLabel(); });
+  });
+  document.addEventListener("click", (e) => { if (!picker.contains(e.target)) closeMenu(); });
+  typeSelect.addEventListener("change", sync);
+  sync();
+});
+</script>
         <label class="checkbox-row">
           <input type="checkbox" name="enabled_raw" checked>
           Enabled
