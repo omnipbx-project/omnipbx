@@ -66,16 +66,9 @@ CALL_ROUTING_SECTIONS = [
             },
             {
                 "slug": "call-queues",
-                "title": "Call Queues",
-                "description": "Keep callers waiting for the next available team member.",
+                "title": "Queues & Ring Groups",
+                "description": "Keep callers waiting in a queue or ring several team members together.",
                 "href": "/queues",
-                "status": "Ready",
-            },
-            {
-                "slug": "ring-groups",
-                "title": "Ring Groups",
-                "description": "Ring several users together until someone answers.",
-                "href": "/ring-groups",
                 "status": "Ready",
             },
             {
