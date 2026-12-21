@@ -1,6 +1,9 @@
 {% from "_ui_macros.html" import empty_state, stat_card %}
 {% extends "base.html" %}
 {% block content %}
+<div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+  <a href="/call-routing" class="button-link secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to Call Routing</a>
+</div>
 {% if result %}
 <div class="notice {{ result }}">
   <strong>{{ result|capitalize }}</strong>
