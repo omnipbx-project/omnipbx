@@ -60,13 +60,16 @@ async def create_inbound_route_from_ui(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
     form = await request.form()
-    destination_values = _split_form_values(form.getlist("destination_value"))
     try:
+        destination_type, destination_values = _resolve_destination(
+            str(form.get("destination_type", "")),
+            _split_form_values(form.getlist("destination_value")),
+        )
         payload = InboundRouteCreate(
             name=str(form.get("name", "")),
             trunk_name=str(form.get("trunk_name", "")),
             did_pattern=str(form.get("did_pattern", "")) or None,
-            destination_type=str(form.get("destination_type", "")),
+            destination_type=destination_type,
             destination_value=", ".join(destination_values),
             enabled=form.get("enabled_raw") is not None,
         )
@@ -95,13 +98,16 @@ async def update_inbound_route_from_ui(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
     form = await request.form()
-    destination_values = _split_form_values(form.getlist("destination_value"))
     try:
+        destination_type, destination_values = _resolve_destination(
+            str(form.get("destination_type", "")),
+            _split_form_values(form.getlist("destination_value")),
+        )
         payload = InboundRouteCreate(
             name=str(form.get("new_name", "")),
             trunk_name=str(form.get("trunk_name", "")),
             did_pattern=str(form.get("did_pattern", "")) or None,
-            destination_type=str(form.get("destination_type", "")),
+            destination_type=destination_type,
             destination_value=", ".join(destination_values),
             enabled=form.get("enabled_raw") is not None,
         )
@@ -146,6 +152,28 @@ def delete_inbound_route_from_ui(
     else:
         params = urlencode({"result": "error", "detail": f"Inbound route {name} was not found."})
     return RedirectResponse(url=f"/inbound-routes?{params}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _resolve_destination(raw_type: str, raw_values: list[str]) -> tuple[str, list[str]]:
+    clean_type = raw_type.strip()
+    if clean_type != "queue_or_ring_group":
+        return clean_type, raw_values
+    if not raw_values:
+        raise ValueError("Select at least one queue or ring group destination.")
+    resolved_types: set[str] = set()
+    cleaned_values: list[str] = []
+    for item in raw_values:
+        if item.startswith("queue:"):
+            resolved_types.add("queue")
+            cleaned_values.append(item.split(":", 1)[1].strip())
+        elif item.startswith("ring_group:"):
+            resolved_types.add("ring_group")
+            cleaned_values.append(item.split(":", 1)[1].strip())
+        else:
+            cleaned_values.append(item)
+    if len(resolved_types) > 1:
+        raise ValueError("Select either Queue(s) or Ring Group(s) for a single route, not both.")
+    return next(iter(resolved_types), "queue"), cleaned_values
 
 
 def _split_form_values(value: object) -> list[str]:

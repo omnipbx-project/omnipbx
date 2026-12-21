@@ -60,11 +60,10 @@
           <div class="field">
             <label for="destination_type">Destination type</label>
             <select id="destination_type" name="destination_type" data-inbound-destination-type required>
-              <option value="extension" {% if edit_route and edit_route.destination_type == "extension" %}selected{% endif %}>extension</option>
-              <option value="queue" {% if edit_route and edit_route.destination_type == "queue" %}selected{% endif %}>queue</option>
-              <option value="ring_group" {% if edit_route and edit_route.destination_type == "ring_group" %}selected{% endif %}>ring_group</option>
-              <option value="ivr" {% if edit_route and edit_route.destination_type == "ivr" %}selected{% endif %}>ivr</option>
-              <option value="trunk" {% if edit_route and edit_route.destination_type == "trunk" %}selected{% endif %}>trunk</option>
+              <option value="extension" {% if edit_route and edit_route.destination_type == "extension" %}selected{% endif %}>Extension</option>
+              <option value="queue_or_ring_group" {% if edit_route and edit_route.destination_type in ("queue", "ring_group") %}selected{% endif %}>Queue / Ring Group</option>
+              <option value="ivr" {% if edit_route and edit_route.destination_type == "ivr" %}selected{% endif %}>IVR</option>
+              <option value="trunk" {% if edit_route and edit_route.destination_type == "trunk" %}selected{% endif %}>Trunk</option>
             </select>
           </div>
         </div>
@@ -86,25 +85,22 @@
                 <span class="muted">No extensions created yet.</span>
                 {% endfor %}
               </div>
-              <div class="routing-target-options" data-destination-kind="queue" hidden>
+              <div class="routing-target-options" data-destination-kind="queue_or_ring_group" hidden>
                 {% for item in queues %}
                 <label class="routing-target-option {% if edit_route and edit_route.destination_type == 'queue' and item.extension in edit_destination_values %}selected{% endif %}">
-                  <input type="checkbox" name="destination_value" value="{{ item.extension }}" data-label="{{ item.name }} ({{ item.extension }})" {% if edit_route and edit_route.destination_type == "queue" and item.extension in edit_destination_values %}checked{% endif %}>
-                  <span>{{ item.name }} <small>{{ item.extension }}</small></span>
+                  <input type="checkbox" name="destination_value" value="queue:{{ item.extension }}" data-label="{{ item.name }} ({{ item.extension }}) [Queue]" {% if edit_route and edit_route.destination_type == "queue" and item.extension in edit_destination_values %}checked{% endif %}>
+                  <span>{{ item.name }} <small>{{ item.extension }} · Queue</small></span>
                 </label>
-                {% else %}
-                <span class="muted">No queues created yet.</span>
                 {% endfor %}
-              </div>
-              <div class="routing-target-options" data-destination-kind="ring_group" hidden>
                 {% for item in ring_groups %}
                 <label class="routing-target-option {% if edit_route and edit_route.destination_type == 'ring_group' and item.extension in edit_destination_values %}selected{% endif %}">
-                  <input type="checkbox" name="destination_value" value="{{ item.extension }}" data-label="{{ item.name }} ({{ item.extension }})" {% if edit_route and edit_route.destination_type == "ring_group" and item.extension in edit_destination_values %}checked{% endif %}>
-                  <span>{{ item.name }} <small>{{ item.extension }}</small></span>
+                  <input type="checkbox" name="destination_value" value="ring_group:{{ item.extension }}" data-label="{{ item.name }} ({{ item.extension }}) [Ring Group]" {% if edit_route and edit_route.destination_type == "ring_group" and item.extension in edit_destination_values %}checked{% endif %}>
+                  <span>{{ item.name }} <small>{{ item.extension }} · Ring Group</small></span>
                 </label>
-                {% else %}
-                <span class="muted">No ring groups created yet.</span>
                 {% endfor %}
+                {% if not queues and not ring_groups %}
+                <span class="muted">No queues or ring groups created yet.</span>
+                {% endif %}
               </div>
               <div class="routing-target-options" data-destination-kind="ivr" hidden>
                 {% for item in ivrs %}
@@ -160,12 +156,8 @@
           <small>{% for item in extensions %}{{ item.extension }} {% endfor %}</small>
         </div>
         <div class="feature-card">
-          <h4>Queues</h4>
-          <small>{% for item in queues %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Ring groups</h4>
-          <small>{% for item in ring_groups %}{{ item.extension }} {% endfor %}</small>
+          <h4>Queues &amp; Ring groups</h4>
+          <small>{% for item in queues %}{{ item.extension }} (Q) {% endfor %}{% for item in ring_groups %}{{ item.extension }} (RG) {% endfor %}</small>
         </div>
         <div class="feature-card">
           <h4>IVRs</h4>
