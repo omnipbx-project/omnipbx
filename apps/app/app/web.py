@@ -24,8 +24,11 @@ NAV_SECTIONS = [
             {"href": "/welcome-messages", "label": "Voicemail", "icon": "✉"},
             {"href": "/reports", "label": "Reports", "icon": "▣"},
             {"href": "/settings", "label": "Settings", "icon": "⚙"},
+            {"href": "/network", "label": "Network", "icon": "⇄"},
+            {"href": "/call-quality", "label": "Call Quality", "icon": "◈"},
             {"href": "/status", "label": "Advanced", "icon": "◇"},
-            {"href": "/api-push", "label": "API Push", "icon": "⇄"},
+            {"href": "/erp-integration", "label": "CRM / ERP API", "icon": "⇄"},
+            # {"href": "/crm-integration", "label": "CRM Integration", "icon": "⇄"},
         ],
     },
 ]
@@ -100,10 +103,14 @@ def render_template(
             "placeholder": "Search status...",
             "label": "Search status",
         },
-        "/api-push": {
-            "placeholder": "Search API push...",
-            "label": "Search API push",
+        "/erp-integration": {
+            "placeholder": "Search CRM / ERP clients...",
+            "label": "Search CRM / ERP clients",
         },
+        # "/crm-integration": {
+        #     "placeholder": "Search CRM integration...",
+        #     "label": "Search CRM integration",
+        # },
     }
     topbar_search = context.pop(
         "topbar_search",

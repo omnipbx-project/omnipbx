@@ -19,6 +19,8 @@ from app.core.settings import get_settings
 from app.models.api_push import ApiPushSettingsPayload
 from app.services.call_logs import list_call_logs, list_callback_worklist
 from app.services.screen_pop import screen_pop_hub
+from app.services.crm_events import crm_event_hub
+from app.services.crm_integrations import list_crm_integrations
 from app.services.setup import get_system_settings
 
 
@@ -305,46 +307,51 @@ def _summarize_delivery_detail(detail: str, status: str) -> str:
 
 
 def run_push_cycle(connection: psycopg.Connection) -> dict[str, object]:
-    settings = get_api_push_settings(connection)
-    results: dict[str, object] = {"status": "ok", "entities": {}}
-    if not settings["enabled"]:
-        return {"status": "ok", "message": "API push is disabled.", "entities": {}}
+    integrations = [row for row in list_crm_integrations(connection) if row["enabled"]]
+    results: dict[str, object] = {"status": "ok", "connections": {}}
+    if not integrations:
+        return {"status": "ok", "message": "No CRM connections are enabled.", "connections": {}}
 
-    for entity_type in ENTITY_TYPES:
-        target_url = settings[f"{entity_type}_url"]
-        if not target_url:
-            results["entities"][entity_type] = {"status": "skipped", "detail": "No target URL configured."}
-            continue
+    for integration in integrations:
+        connection_id = int(integration["id"])
+        prefix = f"crm{connection_id}:"
+        connection_results: dict[str, object] = {}
+        for entity_type in ENTITY_TYPES:
+            target_url = integration[f"{entity_type}_url"]
+            if not target_url:
+                connection_results[entity_type] = {"status": "skipped", "detail": "No receiver URL configured."}
+                continue
 
-        records = _build_records(connection, entity_type, int(settings["batch_limit"]), settings.get("public_base_url"))
-        pending = _select_pending_records(connection, entity_type, records)
-        if not pending:
-            results["entities"][entity_type] = {"status": "idle", "count": 0}
-            continue
+            records = _build_records(connection, entity_type, int(integration["batch_limit"]), None)
+            pending = _select_pending_records(connection, entity_type, records, key_prefix=prefix)
+            if not pending:
+                connection_results[entity_type] = {"status": "idle", "count": 0}
+                continue
 
-        ok, detail = _push_records(
-            target_url=target_url,
-            api_key=settings.get("api_key"),
-            timeout_seconds=int(settings["timeout_seconds"]),
-            verify_ssl=bool(settings["verify_ssl"]),
-            entity_type=entity_type,
-            records=pending,
-        )
-        if ok:
-            _upsert_push_state(connection, entity_type, pending, status="success")
-            results["entities"][entity_type] = {"status": "success", "count": len(pending)}
-        else:
-            retry_count = _next_retry_count(connection, entity_type, pending)
-            dead_letter = retry_count >= 5
-            _upsert_push_state(connection, entity_type, pending, status="error", error_message=detail, retry_count=retry_count, dead_letter=dead_letter)
-            if dead_letter:
-                _record_dead_letters(connection, entity_type, target_url, pending, detail, retry_count)
-            results["entities"][entity_type] = {
-                "status": "error",
-                "count": len(pending),
-                "detail": detail,
-                "dead_letter": dead_letter,
-            }
+            ok, detail = _push_records(
+                target_url=target_url,
+                api_key=integration.get("api_key"),
+                timeout_seconds=int(integration["timeout_seconds"]),
+                verify_ssl=bool(integration["verify_ssl"]),
+                entity_type=entity_type,
+                records=pending,
+            )
+            if ok:
+                _upsert_push_state(connection, entity_type, pending, status="success")
+                connection_results[entity_type] = {"status": "success", "count": len(pending)}
+            else:
+                retry_count = _next_retry_count(connection, entity_type, pending)
+                dead_letter = retry_count >= 5
+                _upsert_push_state(connection, entity_type, pending, status="error", error_message=detail, retry_count=retry_count, dead_letter=dead_letter)
+                if dead_letter:
+                    _record_dead_letters(connection, entity_type, target_url, pending, detail, retry_count)
+                connection_results[entity_type] = {
+                    "status": "error",
+                    "count": len(pending),
+                    "detail": detail,
+                    "dead_letter": dead_letter,
+                }
+        results["connections"][integration["name"]] = connection_results
 
     results["pending"] = {
         "dead_letters": len(list_dead_letters(connection)),
@@ -354,6 +361,7 @@ def run_push_cycle(connection: psycopg.Connection) -> dict[str, object]:
 
 
 def dispatch_realtime_call_event(event: dict[str, object]) -> None:
+    crm_event_hub.publish(event)
     thread = threading.Thread(
         target=_deliver_realtime_call_event,
         args=(event,),
@@ -388,9 +396,9 @@ def _worker_loop() -> None:
         sleep_seconds = 30
         try:
             with psycopg.connect(settings.db_dsn, autocommit=True) as connection:
-                current = get_api_push_settings(connection)
-                sleep_seconds = int(current.get("poll_interval_seconds") or 30)
-                if current.get("enabled"):
+                integrations = [row for row in list_crm_integrations(connection) if row["enabled"]]
+                if integrations:
+                    sleep_seconds = min(int(row.get("poll_interval_seconds") or 30) for row in integrations)
                     run_push_cycle(connection)
         except Exception:
             sleep_seconds = 30
@@ -457,12 +465,18 @@ def _deliver_realtime_call_event(event: dict[str, object]) -> None:
         return
 
 
-def _select_pending_records(connection: psycopg.Connection, entity_type: str, records: list[dict]) -> list[dict]:
+def _select_pending_records(
+    connection: psycopg.Connection,
+    entity_type: str,
+    records: list[dict],
+    *,
+    key_prefix: str = "",
+) -> list[dict]:
     state_map = _load_state_map(connection, entity_type)
     pending: list[dict] = []
     now = datetime.now()
     for record in records:
-        entity_key = str(record.get("linkedid") or record.get("uniqueid"))
+        entity_key = key_prefix + str(record.get("linkedid") or record.get("uniqueid"))
         payload_hash = _build_payload_hash(record)
         state = state_map.get(entity_key)
         if state:

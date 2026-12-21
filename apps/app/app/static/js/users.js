@@ -47,7 +47,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "settings:view",
         "status:view",
         "backup_restore:view",
-        "api_push:view",
+        "crm_integration:view",
         "audit_log:view",
         "admin_accounts:view",
       ],
@@ -112,7 +112,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "status:view",
         "status:run_checks",
         "backup_restore:view",
-        "api_push:view",
+        "crm_integration:view",
         "audit_log:view",
       ],
     };

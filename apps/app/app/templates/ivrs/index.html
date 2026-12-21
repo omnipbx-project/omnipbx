@@ -24,8 +24,12 @@
     </div>
   </div>
 
-  <section class="page-grid two-column">
-    <div class="panel">
+  <div class="users-page-toolbar" style="margin-bottom:4px;">
+    <div></div>
+    <button type="button" class="primary users-primary-action" id="open-ivrs-modal">+ Add IVR</button>
+  </div>
+  <section class="page-grid">
+    <div class="action-panel panel" id="ivrs-action-panel" {% if not edit_ivr %}hidden{% endif %}>
       <div class="section-header">
         <div class="section-copy">
           <h3>Create IVR</h3>
@@ -76,6 +80,7 @@
           <button type="submit">Save IVR</button>
         </div>
       </form>
+      <button type="button" class="secondary close-action-panel" id="close-ivrs-modal" aria-label="Close modal">×</button>
     </div>
 
     <div class="panel">
@@ -147,4 +152,20 @@
     {% endif %}
   </div>
 </section>
+
+<script>
+(function() {
+  const panel = document.getElementById('ivrs-action-panel');
+  if (!panel) return;
+  if (!panel.hidden) document.body.classList.add('users-dialog-open');
+  document.getElementById('open-ivrs-modal')?.addEventListener('click', () => {
+    panel.hidden = false;
+    document.body.classList.add('users-dialog-open');
+  });
+  document.getElementById('close-ivrs-modal')?.addEventListener('click', () => {
+    panel.hidden = true;
+    document.body.classList.remove('users-dialog-open');
+  });
+})();
+</script>
 {% endblock %}

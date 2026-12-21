@@ -23,19 +23,17 @@
   document.addEventListener("DOMContentLoaded", function () {
     applyTheme(preferredTheme());
     const currentUrl = new URL(window.location.href);
-    const hasFlashMessage = currentUrl.searchParams.has("result") || currentUrl.searchParams.has("detail");
-    if (hasFlashMessage) {
-      const flashNotice = document.querySelector("main .notice.success, main .notice.notice-success");
-      currentUrl.searchParams.delete("result");
-      currentUrl.searchParams.delete("detail");
+    const flashParams = ["result", "detail", "notice", "error"];
+    if (flashParams.some((k) => currentUrl.searchParams.has(k))) {
+      flashParams.forEach((k) => currentUrl.searchParams.delete(k));
       window.history.replaceState({}, "", `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
-      if (flashNotice) {
-        window.setTimeout(function () {
-          flashNotice.classList.add("notice-dismissing");
-          window.setTimeout(() => flashNotice.remove(), 240);
-        }, 4500);
-      }
     }
+    document.querySelectorAll("main .notice, main .banner").forEach(function (flashNotice) {
+      window.setTimeout(function () {
+        flashNotice.classList.add("notice-dismissing");
+        window.setTimeout(() => flashNotice.remove(), 240);
+      }, 4500);
+    });
     const mobileNavToggle = document.getElementById("mobile-nav-toggle");
     const sidebar = document.getElementById("primary-sidebar");
     const sidebarClose = document.getElementById("sidebar-close");

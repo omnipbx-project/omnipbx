@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import socket
 import subprocess
 from datetime import date
 from urllib.parse import urlparse
@@ -351,13 +352,45 @@ def render_rtp_config(network: dict | None = None) -> str:
     rtp_end = _rtp_port(network.get("rtp_end"), settings.rtp_end)
     if rtp_end < rtp_start:
         rtp_start, rtp_end = settings.rtp_start, settings.rtp_end
+    
+    advertised_host = _pjsip_advertised_host(network)
+    local_ip = _container_local_ip()
+    ice_candidates_block = ""
+    if advertised_host and local_ip and local_ip != advertised_host:
+        # Map internal Docker IP to external PBX host for ICE WebRTC candidates
+        ice_candidates_block = (
+            "\n[ice_host_candidates]\n"
+            f"{local_ip} => {advertised_host},include_local_address\n"
+        )
     return (
         "[general]\n"
         f"rtpstart = {rtp_start}\n"
         f"rtpend = {rtp_end}\n"
+        "icesupport = yes\n"
+        "stunaddr = stun.l.google.com:19302\n"
         "strictrtp = yes\n"
         "probation = 4\n"
+        f"{ice_candidates_block}"
     )
+
+
+def _container_local_ip() -> str:
+    """Return the container's primary IPv4 address for dynamic ICE candidate mapping."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            ip = sock.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    return ""
 
 
 def _rtp_port(value: object, fallback: int) -> int:
@@ -420,6 +453,7 @@ def render_pjsip_config(extensions: list[dict], network: dict | None = None) -> 
             codec_group for codec_group in [codecs, video_codecs] if codec_group
         )
         webphone_options = ""
+        from_domain_line = f"from_domain = {advertised_host}\n" if advertised_host else ""
         if transport == WEBPHONE_TRANSPORT:
             webphone_options = (
                 "webrtc = yes\n"
@@ -431,6 +465,9 @@ def render_pjsip_config(extensions: list[dict], network: dict | None = None) -> 
                 "ice_support = yes\n"
                 "rtcp_mux = yes\n"
                 "media_use_received_transport = yes\n"
+                "timers = no\n"
+                "rtp_timeout = 0\n"
+                "rtp_timeout_hold = 0\n"
             )
         qualify_frequency = "0" if transport == WEBPHONE_TRANSPORT else "2"
         webphone_aor_options = ""
@@ -449,9 +486,11 @@ def render_pjsip_config(extensions: list[dict], network: dict | None = None) -> 
                 f"aors = {extension}\n"
                 f"callerid = {display_name} <{extension}>\n"
                 "direct_media = no\n"
+                "allow_transfer = yes\n"
                 "force_rport = yes\n"
                 "rewrite_contact = yes\n"
                 "rtp_symmetric = yes\n"
+                f"{from_domain_line}"
                 f"{media_address_line}"
                 "tos_audio = ef\n"
                 "cos_audio = 5\n"
@@ -784,6 +823,7 @@ def render_trunk_pjsip_config(trunks: list[dict]) -> str:
                 f"allow = {codecs}\n"
                 f"aors = {name}\n"
                 "direct_media = no\n"
+                "allow_transfer = yes\n"
                 "force_rport = yes\n"
                 "rewrite_contact = yes\n"
                 "rtp_symmetric = yes\n"

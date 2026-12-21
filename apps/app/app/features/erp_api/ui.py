@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+import psycopg
+
+from app.core.db import get_connection
+from app.services.setup import get_system_settings
+from app.services.erp_integration import (
+    MAX_ERP_CLIENTS,
+    count_erp_clients,
+    create_erp_client,
+    delete_erp_client,
+    list_erp_audit_logs,
+    list_erp_clients,
+    record_erp_audit,
+    rotate_erp_client_key,
+    update_erp_client,
+)
+from app.web import render_template
+
+router = APIRouter(tags=["erp-integration"])
+
+
+def _parse_expiry(raw: str | None) -> datetime | None:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return datetime.now(UTC) + timedelta(days=max(1, int(text)))
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed
+    except ValueError:
+        return None
+
+
+def _format_local_time(value: object, tz_name: str) -> str:
+    if not value:
+        return ""
+    try:
+        tz = ZoneInfo(tz_name or "UTC")
+    except ZoneInfoNotFoundError:
+        tz = UTC
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo else value.replace(tzinfo=UTC)
+        return dt.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
+    return str(value)
+
+
+@router.get("/erp-integration", response_class=HTMLResponse)
+def erp_integration_page(
+    request: Request,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> HTMLResponse:
+    tz_name = str(get_system_settings(connection).get("timezone") or "UTC")
+    clients = list_erp_clients(connection)
+    for client in clients:
+        client["last_used_display"] = _format_local_time(client.get("last_used_at"), tz_name)
+    audit_logs = list_erp_audit_logs(connection, limit=25)
+    for log in audit_logs:
+        log["created_at_display"] = _format_local_time(log.get("created_at"), tz_name)
+    forwarded_proto = request.headers.get("x-forwarded-proto", "")
+    scheme = forwarded_proto.split(",")[0].strip() if forwarded_proto else request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    base_url = f"{scheme}://{host}".rstrip("/")
+    return render_template(
+        request,
+        "erp_api/index.html",
+        page_title="CRM / ERP API",
+        page_description="Manage up to 10 third-party CRM/ERP API connections with one username and key per client.",
+        active_nav="/erp-integration",
+        clients=clients,
+        client_count=len(clients),
+        max_clients=MAX_ERP_CLIENTS,
+        base_url=base_url,
+        audit_logs=audit_logs,
+        result=request.query_params.get("result", ""),
+        detail=request.query_params.get("detail", ""),
+        new_key=request.query_params.get("new_key", ""),
+        new_username=request.query_params.get("new_username", ""),
+    )
+
+
+@router.post("/erp-integration/clients/create")
+def erp_create_client_ui(
+    name: str = Form(min_length=1, max_length=120),
+    username: str = Form(min_length=2, max_length=80),
+    expires_days: str = Form(default=""),
+    allowed_supervisor_extensions: str = Form(default=""),
+    rate_limit_per_minute: int = Form(default=120, ge=10, le=1200),
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    try:
+        expires_at = _parse_expiry(expires_days)
+        client, plain_key = create_erp_client(
+            connection,
+            name=name,
+            username=username,
+            expires_at=expires_at,
+            allowed_supervisor_extensions=allowed_supervisor_extensions,
+            rate_limit_per_minute=rate_limit_per_minute,
+        )
+        record_erp_audit(
+            connection,
+            client=None,
+            action="client.create",
+            target=client["username"],
+            detail={"name": client["name"], "expires_at": str(expires_at) if expires_at else None},
+        )
+        params = urlencode(
+            {
+                "result": "success",
+                "detail": f"Created '{client['name']}'. You can copy the API key anytime from the client list.",
+                "new_key": plain_key,
+                "new_username": client["username"],
+            }
+        )
+    except (ValueError, psycopg.errors.UniqueViolation) as exc:
+        msg = "That client name or username already exists." if isinstance(exc, psycopg.errors.UniqueViolation) else str(exc)
+        params = urlencode({"result": "error", "detail": msg})
+    return RedirectResponse(url=f"/erp-integration?{params}", status_code=303)
+
+
+@router.post("/erp-integration/clients/{client_id}/update")
+def erp_update_client_ui(
+    client_id: int,
+    name: str = Form(min_length=1, max_length=120),
+    enabled_raw: str | None = Form(default=None),
+    expires_at_raw: str = Form(default=""),
+    allowed_supervisor_extensions: str = Form(default=""),
+    rate_limit_per_minute: int = Form(default=120, ge=10, le=1200),
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    try:
+        updated = update_erp_client(
+            connection,
+            client_id,
+            name=name,
+            enabled=(enabled_raw is not None),
+            expires_at=_parse_expiry(expires_at_raw),
+            allowed_supervisor_extensions=allowed_supervisor_extensions,
+            rate_limit_per_minute=rate_limit_per_minute,
+        )
+        record_erp_audit(
+            connection,
+            client=None,
+            action="client.update",
+            target=str(client_id),
+            detail={"name": name, "enabled": enabled_raw is not None},
+        )
+        params = urlencode(
+            {
+                "result": "success" if updated else "error",
+                "detail": "CRM/ERP client updated." if updated else "Client not found.",
+            }
+        )
+    except (ValueError, psycopg.errors.UniqueViolation) as exc:
+        msg = "That client name is already in use." if isinstance(exc, psycopg.errors.UniqueViolation) else str(exc)
+        params = urlencode({"result": "error", "detail": msg})
+    return RedirectResponse(url=f"/erp-integration?{params}", status_code=303)
+
+
+@router.post("/erp-integration/clients/{client_id}/rotate")
+def erp_rotate_key_ui(
+    client_id: int,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    plain_key = rotate_erp_client_key(connection, client_id)
+    if plain_key:
+        record_erp_audit(connection, client=None, action="client.rotate_key", target=str(client_id))
+        params = urlencode(
+            {
+                "result": "success",
+                "detail": "API key rotated. Previous key is revoked immediately. Copy the new key now.",
+                "new_key": plain_key,
+            }
+        )
+    else:
+        params = urlencode({"result": "error", "detail": "Client not found."})
+    return RedirectResponse(url=f"/erp-integration?{params}", status_code=303)
+
+
+@router.post("/erp-integration/clients/{client_id}/delete")
+def erp_delete_client_ui(
+    client_id: int,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    deleted = delete_erp_client(connection, client_id)
+    if deleted:
+        record_erp_audit(connection, client=None, action="client.delete", target=str(client_id))
+    params = urlencode(
+        {
+            "result": "success" if deleted else "error",
+            "detail": "CRM/ERP client and API key deleted." if deleted else "Client not found.",
+        }
+    )
+    return RedirectResponse(url=f"/erp-integration?{params}", status_code=303)

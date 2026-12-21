@@ -4,7 +4,7 @@
   <article class="panel routing-detail-card">
     <div class="routing-detail-heading">
       <a class="button-link secondary" href="/call-routing/{{ section.slug }}">Back to {{ section.title }}</a>
-      <span class="routing-status {% if item.status == 'Ready' %}ready{% elif item.status == 'Basic setup' %}basic{% elif 'saved' in item.status %}saved{% else %}planned{% endif %}">{{ item.status }}</span>
+      <div style="display:flex;gap:10px;align-items:center;"><span class="routing-status {% if item.status == 'Ready' %}ready{% elif item.status == 'Basic setup' %}basic{% elif 'saved' in item.status %}saved{% else %}planned{% endif %}">{{ item.status }}</span>{% if fields %}<button type="button" class="primary users-primary-action" id="open-routing-modal">+ Add {{ item.title }}</button>{% endif %}</div>
     </div>
     <div class="routing-detail-copy">
       <span class="routing-kicker">{{ section.title }}</span>
@@ -19,6 +19,8 @@
     {% endif %}
 
     {% if fields %}
+    <div class="action-panel panel" id="routing-action-panel" {% if not edit_rule %}hidden{% endif %}>
+      <div class="section-header"><h3>{{ 'Edit' if edit_rule else 'Add' }} {{ item.title }}</h3><button type="button" class="secondary close-action-panel" id="close-routing-modal" aria-label="Close modal">×</button></div>
     <form class="routing-rule-form" method="post" action="/call-routing/{{ section.slug }}/{{ item.slug }}/save">
       <div class="field">
         <label for="rule-name">Name</label>
@@ -118,6 +120,7 @@
         {% endif %}
       </div>
     </form>
+    </div>
     {% else %}
     <div class="routing-next-box">
       <strong>Managed somewhere else</strong>
@@ -167,4 +170,11 @@
   </article>
   {% endif %}
 </section>
+
+<script>
+const routingPanel = document.getElementById('routing-action-panel');
+if (routingPanel && !routingPanel.hidden) { document.body.classList.add('users-dialog-open'); }
+document.getElementById('open-routing-modal')?.addEventListener('click', () => { routingPanel.hidden = false; document.body.classList.add('users-dialog-open'); });
+document.getElementById('close-routing-modal')?.addEventListener('click', () => { routingPanel.hidden = true; document.body.classList.remove('users-dialog-open'); });
+</script>
 {% endblock %}

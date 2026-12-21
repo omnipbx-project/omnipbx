@@ -10,7 +10,13 @@ from app.core.db import get_connection
 from app.core.settings import get_settings
 from app.services.admin_accounts import get_smtp_settings, list_admin_accounts
 from app.services.backup import list_backup_files
-from app.services.setup import get_system_settings, save_company_network_settings, save_timezone_setting
+from app.services.setup import (
+    get_system_settings,
+    save_company_network_settings,
+    save_timezone_setting,
+    set_system_datetime,
+    sync_system_time_ntp,
+)
 from app.services.system_tools import list_security_rules
 from app.services.updates import get_update_overview
 from app.web import render_template
@@ -47,8 +53,27 @@ def settings_page(
         admins=list_admin_accounts(connection),
         backups=list_backup_files(),
         security_rules=list_security_rules(connection),
-        page_js=["/static/js/updates.js", "/static/js/settings.js"],
+        page_js=["/static/js/updates.js", "/static/js/settings.js?v=2"],
     )
+
+
+@router.post("/settings/datetime")
+def save_datetime_from_settings(
+    mode: str = Form(default="network"),
+    manual_datetime: str = Form(default=""),
+) -> RedirectResponse:
+    if mode == "network":
+        res = sync_system_time_ntp()
+    else:
+        # Expected format from input: "YYYY-MM-DDTHH:MM" or "YYYY-MM-DD HH:MM:SS"
+        formatted = manual_datetime.replace("T", " ")
+        if len(formatted) == 16:
+            formatted += ":00"
+        res = set_system_datetime(formatted)
+    
+    result_type = "success" if res.get("ok") else "error"
+    params = urlencode({"result": result_type, "detail": res.get("message", "Done.")})
+    return RedirectResponse(url=f"/settings?{params}", status_code=303)
 
 
 @router.post("/settings/timezone")

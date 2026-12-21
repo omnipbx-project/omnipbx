@@ -1,12 +1,16 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 import psycopg
 from psycopg.rows import dict_row
 
 from app.core.db import get_connection
 from app.models.callback import CallbackFollowupUpdate
+from app.services.ami import AmiError, ami_originate_extension
 from app.services.call_logs import (
     list_call_logs,
     list_callback_worklist,
+    resolve_recording_path,
     sync_cdr_from_asterisk,
     update_callback_followup,
     visible_cdr_condition,
@@ -14,6 +18,7 @@ from app.services.call_logs import (
 from app.services.crm_api import require_crm_api_key
 from app.services.date_ranges import resolve_date_range
 from app.services.setup import get_system_settings
+from app.services.softphone import build_softphone_bootstrap
 
 
 router = APIRouter(prefix="/crm-api", tags=["crm-api"], dependencies=[Depends(require_crm_api_key)])
@@ -158,3 +163,63 @@ def update_crm_callback(
         note=payload.note,
     )
     return {"status": "ok"}
+
+
+@router.get("/call-recordings/{recordingfile}")
+def get_crm_call_recording(recordingfile: str) -> FileResponse:
+    path = resolve_recording_path(recordingfile)
+    if not path:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recording not found.")
+    return FileResponse(path, media_type="audio/wav", filename=path.name)
+
+
+@router.get("/extensions/{extension}/webphone-config")
+def get_crm_extension_webphone_config(
+    extension: str,
+    request: Request,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> dict[str, object]:
+    forwarded_proto = request.headers.get("x-forwarded-proto", "")
+    scheme = forwarded_proto.split(",")[0].strip() if forwarded_proto else request.url.scheme
+    try:
+        config = build_softphone_bootstrap(
+            connection,
+            extension,
+            request_host=request.headers.get("host", ""),
+            request_scheme=scheme,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    return {"status": "ok", "config": config}
+
+
+class CrmOriginatePayload(BaseModel):
+    extension: str
+    destination: str
+    caller_id: str | None = None
+
+
+@router.post("/originate")
+@router.post("/click-to-call")
+def crm_click_to_call(
+    payload: CrmOriginatePayload,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> dict[str, str]:
+    ext = payload.extension.strip()
+    dest = payload.destination.strip()
+    if not ext or not dest:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Extension and destination are required.")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM extensions WHERE extension = %s AND enabled = TRUE", (ext,))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Extension {ext} not found or disabled.")
+    try:
+        ami_originate_extension(
+            f"PJSIP/{ext}",
+            "omnipbx-internal",
+            dest,
+            caller_id=payload.caller_id or f"Click-to-Call <{dest}>",
+        )
+    except AmiError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Originate failed: {exc}")
+    return {"status": "ok", "message": f"Calling extension {ext} to connect to {dest}."}

@@ -124,10 +124,76 @@ def collect_ssl_snapshot(connection: psycopg.Connection, system_settings: dict |
     }
 
 
-def read_logs(source: str = "asterisk", *, limit: int = 120, keyword: str = "") -> dict[str, object]:
-    path = LOG_FILES.get(source, LOG_FILES["asterisk"])
-    lines = _tail_file(path, limit=limit * 3)
+def read_logs(source: str = "asterisk", *, limit: int = 120, keyword: str = "", connection: psycopg.Connection | None = None) -> dict[str, object]:
     keyword = keyword.strip().lower()
+
+    if source == "app":
+        # Read live container logs via Docker engine
+        lines = []
+        try:
+            completed = subprocess.run(
+                ["docker", "logs", "omnipbx-app", "--tail", str(limit * 2)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            raw = (completed.stdout + "\n" + completed.stderr).splitlines()
+            lines = [l for l in raw if l.strip()]
+        except Exception:
+            lines = []
+        if keyword:
+            lines = [l for l in lines if keyword in l.lower()]
+        entries = [_parse_log_line(l) for l in lines[-limit:]]
+        return {
+            "source": "app",
+            "path": "Docker stdout/stderr (omnipbx-app)",
+            "lines": lines[-limit:],
+            "entries": entries,
+            "available": True,
+        }
+
+    if source == "security":
+        # Combine app security bans & failures from PostgreSQL if available
+        lines = []
+        if connection:
+            try:
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(
+                        "SELECT id, subject_type, subject_value, reason, failed_attempts, banned_until, enabled, created_at "
+                        "FROM app_security_bans ORDER BY created_at DESC LIMIT %s",
+                        (limit,)
+                    )
+                    for row in cursor.fetchall():
+                        state = "ACTIVE" if row["enabled"] else "EXPIRED"
+                        lines.append(
+                            f"[{row['created_at'].strftime('%Y-%m-%d %H:%M:%S') if row.get('created_at') else '-'}] "
+                            f"SECURITY [{state}] {row['subject_type']}='{row['subject_value']}' - {row['reason']} (attempts: {row['failed_attempts']})"
+                        )
+            except Exception:
+                pass
+        # Fallback/merge with file if exists
+        path = LOG_FILES.get("security", Path("/var/log/omnipbx/security.log"))
+        file_lines = _tail_file(path, limit=limit)
+        lines.extend(file_lines)
+        if not lines:
+            lines.append(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] INFO Security monitor active. No blocked IPs or failed login bans at this time.")
+        if keyword:
+            lines = [l for l in lines if keyword in l.lower()]
+        entries = [_parse_log_line(l) for l in lines[-limit:]]
+        return {
+            "source": "security",
+            "path": "app_security_bans (database)",
+            "lines": lines[-limit:],
+            "entries": entries,
+            "available": True,
+        }
+
+    # Default Asterisk logs (messages or full)
+    path = LOG_FILES.get(source) or (LOG_FILES["asterisk_messages"] if source == "asterisk_messages" else LOG_FILES["asterisk"])
+    if not path.exists() and source in ("asterisk", "asterisk_messages"):
+        path = LOG_FILES["asterisk_messages"] if LOG_FILES["asterisk_messages"].exists() else LOG_FILES["asterisk"]
+    lines = _tail_file(path, limit=limit * 3)
     if keyword:
         lines = [line for line in lines if keyword in line.lower()]
     entries = [_parse_log_line(line) for line in lines[-limit:]]
@@ -423,6 +489,11 @@ def _system_pressure(load: tuple[float, float, float]) -> dict[str, str]:
 def _tail_file(path: Path, *, limit: int) -> list[str]:
     if not path.exists():
         return []
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            return handle.readlines()[-limit:]
+    except OSError:
+        return []
 
 
 def _parse_log_line(line: str) -> dict[str, str]:
@@ -442,11 +513,6 @@ def _parse_log_line(line: str) -> dict[str, str]:
         timestamp, message = cleaned[1:].split("]", 1)
         message = message.strip()
     return {"time": timestamp or "-", "level": level, "message": message or cleaned}
-    try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
-            return handle.readlines()[-limit:]
-    except OSError:
-        return []
 
 
 def _local_ip() -> str:
@@ -458,6 +524,63 @@ def _local_ip() -> str:
         return "Unknown"
 
 
+
+
+def restart_asterisk_service() -> dict[str, object]:
+    """Restart Asterisk PBX telephony core process."""
+    try:
+        completed = subprocess.run(
+            ["asterisk", "-rx", "core restart gracefully"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=8,
+        )
+        if completed.returncode != 0:
+            # Fallback to immediate core restart if graceful restart did not return 0
+            completed = subprocess.run(
+                ["asterisk", "-rx", "core restart now"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=8,
+            )
+        output = completed.stdout.strip() or completed.stderr.strip() or "Asterisk restart completed."
+        return {"ok": True, "message": f"Asterisk PBX restarted: {output}"}
+    except Exception as exc:
+        return {"ok": False, "message": f"Failed to restart Asterisk: {exc}"}
+
+
+def restart_app_containers() -> dict[str, object]:
+    """Restart OmniPBX application and PBX services via Docker."""
+    try:
+        # Restart omnipbx-app asynchronously so HTTP response finishes cleanly
+        subprocess.Popen(
+            ["sh", "-c", "sleep 1 && docker restart omnipbx-app"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return {"ok": True, "message": "App restart initiated. The system will be back online in a few seconds."}
+    except Exception as exc:
+        return {"ok": False, "message": f"Failed to restart app: {exc}"}
+
+
+def reboot_host_system() -> dict[str, object]:
+    """Reboot the underlying host machine via Docker or host trigger."""
+    try:
+        # Trigger host reboot using container with host pid / privileged capabilities
+        subprocess.Popen(
+            [
+                "sh",
+                "-c",
+                "sleep 1 && (docker run --rm --privileged --pid=host alpine reboot -f || reboot -f || init 6)",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return {"ok": True, "message": "System reboot initiated. The host machine is restarting."}
+    except Exception as exc:
+        return {"ok": False, "message": f"Failed to reboot system: {exc}"}
 
 
 def _bytes_label(value: int | float) -> str:

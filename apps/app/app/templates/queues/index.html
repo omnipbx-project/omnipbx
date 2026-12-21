@@ -24,8 +24,12 @@
     </div>
   </div>
 
-  <section class="page-grid two-column">
-    <div class="panel">
+  <div class="users-page-toolbar" style="margin-bottom:4px;">
+    <div></div>
+    <button type="button" class="primary users-primary-action" id="open-queues-modal">+ Add Queue</button>
+  </div>
+  <section class="page-grid">
+    <div class="action-panel panel" id="queues-action-panel" {% if not edit_queue %}hidden{% endif %}>
       <div class="section-header">
         <div class="section-copy">
           <h3>Create queue</h3>
@@ -102,6 +106,7 @@
           <button type="submit">Save queue</button>
         </div>
       </form>
+      <button type="button" class="secondary close-action-panel" id="close-queues-modal" aria-label="Close modal">×</button>
     </div>
 
     <div class="panel">
@@ -165,4 +170,20 @@
     {% endif %}
   </div>
 </section>
+
+<script>
+(function() {
+  const panel = document.getElementById('queues-action-panel');
+  if (!panel) return;
+  if (!panel.hidden) document.body.classList.add('users-dialog-open');
+  document.getElementById('open-queues-modal')?.addEventListener('click', () => {
+    panel.hidden = false;
+    document.body.classList.add('users-dialog-open');
+  });
+  document.getElementById('close-queues-modal')?.addEventListener('click', () => {
+    panel.hidden = true;
+    document.body.classList.remove('users-dialog-open');
+  });
+})();
+</script>
 {% endblock %}

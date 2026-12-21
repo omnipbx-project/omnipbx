@@ -2,7 +2,7 @@ import asyncio
 import json
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import RedirectResponse, StreamingResponse
 import psycopg
 from starlette import status
@@ -20,10 +20,43 @@ from app.services.api_push import (
     save_api_push_settings,
 )
 from app.services.crm_api import is_valid_crm_api_key
+from app.services.crm_integrations import get_crm_integration_by_key
 from app.services.screen_pop import screen_pop_hub
+from app.services.crm_events import crm_event_hub
 
 
-router = APIRouter(tags=["api-push"])
+router = APIRouter(tags=["crm-integration"])
+
+
+@router.websocket("/ws/crm")
+@router.websocket("/crm/ws")
+async def crm_events_websocket(websocket: WebSocket) -> None:
+    """Stream live normalized call events to an authenticated CRM client."""
+    supplied_key = websocket.headers.get("X-API-Key") or websocket.query_params.get("api_key")
+    settings = get_settings()
+    with psycopg.connect(settings.db_dsn, autocommit=True) as connection:
+        integration = get_crm_integration_by_key(connection, supplied_key)
+        if not integration:
+            await websocket.close(code=4401, reason="Invalid or missing CRM API key")
+            return
+
+    await websocket.accept()
+    subscriber = crm_event_hub.subscribe(int(integration["id"]))
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(subscriber.get(), timeout=25)
+            except TimeoutError:
+                await websocket.send_json({"type": "heartbeat", "source": "omnipbx"})
+                continue
+            if event.get("_disconnect"):
+                await websocket.close(code=4401, reason="CRM connection settings changed")
+                return
+            await websocket.send_json({"type": "call_event", "source": "omnipbx", "data": event})
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        crm_event_hub.unsubscribe(subscriber)
 
 
 @router.get("/api-push/settings")

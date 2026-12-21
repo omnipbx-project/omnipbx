@@ -10,3 +10,6 @@ recordings/
 sounds/
 backups/
 
+
+.gemini/
+.vscode/

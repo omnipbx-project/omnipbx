@@ -21,6 +21,10 @@
       <strong>Updates</strong>
       <span>Check for new git changes and run manual updates.</span>
     </a>
+    <button type="button" class="settings-tile panel settings-tile-button" id="open-datetime-modal">
+      <strong>Date, Time &amp; Location</strong>
+      <span>Set timezone, location, and update system clock (auto by network or manual).</span>
+    </button>
     <button type="button" class="settings-tile panel settings-tile-button" id="open-setup-details-modal">
       <strong>PBX Setup Details</strong>
       <span>Fix company, timezone, PBX address, SIP, RTP, and access settings.</span>
@@ -142,6 +146,69 @@
           <button type="submit">Save setup details</button>
         </div>
       </form>
+    </section>
+  </div>
+
+  <!-- Date, Time & Location Modal -->
+  <div class="settings-modal-backdrop" id="datetime-modal" style="display: none;">
+    <section class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="datetime-modal-title">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3 id="datetime-modal-title">Date, Time &amp; Location Settings</h3>
+          <p>Affects all call timestamps, recordings, CDR reporting, schedules, and Asterisk logs.</p>
+        </div>
+        <button type="button" class="secondary settings-modal-close" id="close-datetime-modal" aria-label="Close date time modal">×</button>
+      </div>
+
+      <div class="stack" style="gap: 20px;">
+        <!-- Location & Timezone Form -->
+        <form method="post" action="/settings/timezone" class="stack" style="border-bottom: 1px solid var(--line); padding-bottom: 18px;">
+          <h4 style="margin: 0; font-size: 1rem;">1. Timezone &amp; Location</h4>
+          <p class="muted" style="margin: 0; font-size: 0.85rem;">Select your local timezone so timestamps and working hours align correctly.</p>
+          <div class="field">
+            <label for="datetime_timezone">PBX Timezone</label>
+            <select id="datetime_timezone" name="timezone">
+              {% for item in timezone_options %}
+              <option value="{{ item.value }}" {% if system_settings.timezone == item.value %}selected{% endif %}>{{ item.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="button-row">
+            <button type="submit">Apply Timezone</button>
+          </div>
+        </form>
+
+        <!-- System Clock & Date Sync Form -->
+        <form method="post" action="/settings/datetime" class="stack">
+          <h4 style="margin: 0; font-size: 1rem;">2. Date &amp; Clock Synchronization</h4>
+          <p class="muted" style="margin: 0; font-size: 0.85rem;">Synchronize the system clock automatically via network (NTP) or manually set the date &amp; time.</p>
+
+          <div class="field">
+            <label style="display: block; font-weight: 600; margin-bottom: 8px;">Sync Mode</label>
+            <div style="display: flex; gap: 20px; align-items: center;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="radio" name="mode" value="network" checked id="sync-mode-network">
+                Automatic by Network (NTP / Internet Pool)
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="radio" name="mode" value="manual" id="sync-mode-manual">
+                Set Manually
+              </label>
+            </div>
+          </div>
+
+          <div class="field" id="manual-datetime-field" style="display: none;">
+            <label for="manual_datetime">Choose Date &amp; Time</label>
+            <input id="manual_datetime" type="datetime-local" name="manual_datetime">
+            <span class="muted" style="font-size: 0.8rem; margin-top: 4px; display: block;">Format: YYYY-MM-DD HH:MM (Will be applied to the system clock).</span>
+          </div>
+
+          <div class="button-row">
+            <button type="button" class="secondary" id="cancel-datetime-modal">Cancel</button>
+            <button type="submit" class="button-link primary" id="btn-submit-datetime">Sync Clock</button>
+          </div>
+        </form>
+      </div>
     </section>
   </div>
 

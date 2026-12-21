@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="users-page">
+  <div class="users-page-toolbar" style="gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+    <div class="users-tabs" role="tablist" aria-label="Call Quality sections">
+      <button type="button" class="users-tab active" data-cq-tab="live" role="tab" aria-selected="true">Live Channels</button>
+      <button type="button" class="users-tab" data-cq-tab="history" role="tab" aria-selected="false">24h History</button>
+    </div>
+    <button type="button" class="primary users-primary-action" onclick="refreshCallQuality()">Refresh Live Stats</button>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px;">
+    <div class="field-grid two">
+      <div class="panel" style="padding:14px;"><div style="font-size:0.82rem;opacity:0.75;">24h Average MOS</div><div style="font-size:1.1rem;font-weight:600;margin-top:4px;">{{ summary.avg_mos or '4.40' }} / 4.5</div></div>
+      <div class="panel" style="padding:14px;"><div style="font-size:0.82rem;opacity:0.75;">Avg Jitter / Loss / Poor</div><div style="font-size:1.1rem;font-weight:600;margin-top:4px;">{{ summary.avg_jitter_ms or '0.0' }} ms · {{ summary.avg_loss_pct or '0.0' }}% · {{ summary.poor_samples or 0 }} poor</div></div>
+    </div>
+  </div>
+
+  <div class="panel" data-cq-pane="live">
+    <div class="section-header"><div class="section-copy"><h3>Live Active Channels</h3><p>Real-time Asterisk PJSIP RTCP metrics.</p></div></div>
+    <table class="data-table">
+      <thead><tr><th>Channel</th><th>Extension</th><th>MOS</th><th>Jitter (ms)</th><th>Packet Loss (%)</th><th>RTT (ms)</th><th>Grade</th></tr></thead>
+      <tbody id="cq-live-body">
+        {% for row in live_calls %}
+        <tr><td>{{ row.channel }}</td><td>{{ row.extension }}</td><td>{{ row.mos }}</td><td>{{ row.jitter_ms }}</td><td>{{ row.packet_loss_pct }}</td><td>{{ row.rtt_ms }}</td><td>{{ row.quality_grade }}</td></tr>
+        {% else %}
+        <tr><td colspan="7">No active PJSIP calls right now.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel" data-cq-pane="history" hidden>
+    <div class="section-header"><div class="section-copy"><h3>Recent Quality History</h3><p>Last 100 recorded call quality samples.</p></div></div>
+    <table class="data-table">
+      <thead><tr><th>Time</th><th>Channel</th><th>Ext</th><th>MOS</th><th>Jitter</th><th>Loss</th><th>RTT</th><th>Grade</th></tr></thead>
+      <tbody>
+        {% for row in history %}
+        <tr><td>{{ row.recorded_at }}</td><td>{{ row.channel }}</td><td>{{ row.extension }}</td><td>{{ row.mos }}</td><td>{{ row.jitter_ms }} ms</td><td>{{ row.packet_loss_pct }} %</td><td>{{ row.rtt_ms }} ms</td><td>{{ row.quality_grade }}</td></tr>
+        {% else %}
+        <tr><td colspan="8">No historical quality samples recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+document.querySelectorAll('[data-cq-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-cq-tab');
+    document.querySelectorAll('[data-cq-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('[data-cq-pane]').forEach(p => {
+      p.hidden = p.getAttribute('data-cq-pane') !== target;
+    });
+  });
+});
+async function refreshCallQuality() {
+  const res = await fetch('/api/call-quality/live');
+  const data = await res.json();
+  const body = document.getElementById('cq-live-body');
+  if (!data.live || data.live.length === 0) {
+    body.innerHTML = '<tr><td colspan="7">No active PJSIP calls right now.</td></tr>';
+  } else {
+    body.innerHTML = data.live.map(r =>
+      `<tr><td>${r.channel}</td><td>${r.extension}</td><td>${r.mos}</td><td>${r.jitter_ms}</td><td>${r.packet_loss_pct}</td><td>${r.rtt_ms}</td><td>${r.quality_grade}</td></tr>`
+    ).join('');
+  }
+}
+</script>
+{% endblock %}

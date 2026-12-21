@@ -507,7 +507,7 @@ def _system_summary(connection: psycopg.Connection) -> dict[str, object]:
     if not cel_ok:
         warnings.append("No CEL records yet")
     if int(api_push.get("dead_letters") or 0) > 0:
-        warnings.append("API push has failed deliveries")
+        warnings.append("CRM integration has failed deliveries")
     if not backups["count"]:
         warnings.append("No backup snapshots")
     if not recordings["writable"]:
@@ -570,7 +570,7 @@ def _system_health_checks(
         _check_item("Recordings folder", "Writable" if recordings["writable"] else "Needs check", "success" if recordings["writable"] else "danger"),
         _check_item("Voicemail folder", "Writable" if voicemail["writable"] else "Needs check", "success" if voicemail["writable"] else "danger"),
         _check_item("Backups", f"{backups['count']} snapshots", "success" if backups["count"] else "warning"),
-        _check_item("API push errors", f"{api_push.get('dead_letters', 0)} failed", "danger" if api_push.get("dead_letters") else "success"),
+        _check_item("CRM delivery errors", f"{api_push.get('dead_letters', 0)} failed", "danger" if api_push.get("dead_letters") else "success"),
     ]
 
 
@@ -603,8 +603,8 @@ def _security_health_checks(security: dict[str, object], api_push: dict[str, obj
         _check_item("Backup changes", str(security.get("backup_events") or 0), "success"),
         _check_item("SMTP changes", str(security.get("smtp_events") or 0), "success"),
         _check_item("Last admin event", _time_label(security.get("last_admin_event")), "success" if security.get("last_admin_event") else "warning"),
-        _check_item("API push failed deliveries", str(dead_letters), "danger" if dead_letters else "success"),
-        _check_item("Last API push error", _time_label(api_push.get("last_api_push_error")), "warning" if dead_letters else "success"),
+        _check_item("CRM failed deliveries", str(dead_letters), "danger" if dead_letters else "success"),
+        _check_item("Last CRM delivery error", _time_label(api_push.get("last_api_push_error")), "warning" if dead_letters else "success"),
     ]
 
 

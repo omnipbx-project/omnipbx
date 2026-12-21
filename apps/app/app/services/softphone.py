@@ -74,7 +74,6 @@ def get_softphone_dnd(connection: psycopg.Connection, extension: str) -> bool:
 
 def build_softphone_bootstrap(connection: psycopg.Connection, extension: str, *, request_host: str = "", request_scheme: str = "https") -> dict:
     settings = get_softphone_settings(connection)
-    api_push_settings = get_api_push_settings(connection)
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
@@ -111,8 +110,8 @@ def build_softphone_bootstrap(connection: psycopg.Connection, extension: str, *,
             fallback_host=_ice_host(public_host=public_host, sip_domain=sip_domain),
         ),
         "display_name_prefix": settings.get("display_name_prefix"),
-        "screen_pop_events_url": _screen_pop_events_url(request_host=request_host, request_scheme=request_scheme),
-        "screen_pop_api_key": api_push_settings.get("api_key") or "",
+        "screen_pop_events_url": "",
+        "screen_pop_api_key": "",
         "note": settings.get("note"),
         "dnd_enabled": get_softphone_dnd(connection, row["extension"]),
     }

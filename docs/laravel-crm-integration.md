@@ -87,9 +87,9 @@ POST /api/softphone/dnd/{extension}
 
 Recommended production path: option 2 অথবা option 3।
 
-### 3. API Push enable করা
+### 3. CRM Integration enable করা
 
-OmniPBX admin panel থেকে API Push settings configure করতে হবে।
+OmniPBX admin panel-এর **CRM Integration** page থেকে settings configure করতে হবে। CRM server can connect to the live event stream at `wss://pbx.example.com/ws/crm` using the shared key in the `X-API-Key` header. OmniPBX streams normalized call events to connected clients; the CRM should still save them and deduplicate by `event_id`.
 
 Laravel endpoint examples:
 
@@ -110,6 +110,8 @@ OmniPBX realtime call event পাঠায় এই event type দিয়ে:
 | `call.answered` | call answered |
 | `call.dial_ended` | dial attempt ended |
 | `call.hangup` | call ended |
+
+The CRM WebSocket sends a JSON frame shaped as `{"type":"call_event","source":"omnipbx","data":{...}}`. The data includes direction (`inbound`, `outbound`, or `internal`) and final call result (including `missed`) when known. It is a live stream, not a durable queue. Use the retrying HTTP call-log delivery or the CRM pull endpoints to reconcile records after disconnects. The optional realtime HTTP URL can remain configured for legacy CRM receivers.
 
 Realtime event payload example:
 
@@ -569,7 +571,7 @@ Body:
 
 1. Create extensions `1001` and `1002`.
 2. Set both to Webphone.
-3. Enable API Push and set Laravel webhook URLs.
+3. Enable CRM Integration, configure final call-log/callback receiver URLs, and connect Laravel to `/ws/crm`.
 4. Open OmniPBX webphone and confirm extension registers.
 5. Make internal call `1001 -> 1002`.
 6. Confirm realtime event appears in Laravel.
@@ -591,7 +593,8 @@ Ready in OmniPBX:
 
 - Extension management in OmniPBX UI.
 - Webphone bootstrap for OmniPBX logged-in users.
-- Realtime call event webhook via API Push.
+- Authenticated CRM WebSocket for live call events.
+- Optional legacy realtime call-event webhook.
 - Batch call log push.
 - CRM pull endpoints for call data/logs/callbacks.
 - AMI originate helper exists internally.
@@ -605,7 +608,7 @@ Pending for full Laravel-managed experience:
 
 ## Recommended Implementation Order
 
-1. First configure extensions and API Push in OmniPBX.
+1. First configure extensions and CRM Integration in OmniPBX.
 2. Build Laravel webhook receiver and incoming popup.
 3. Sync final call logs into Laravel.
 4. Add Laravel user-to-extension mapping.

@@ -81,7 +81,7 @@ On app startup, `apps/app/app/main.py` runs this lifecycle:
 1. `initialize_schema()` from `apps/app/app/core/db.py`.
 2. `sync_asterisk_config()` from `apps/app/app/services/asterisk.py`.
 3. `write_caddyfile(render_caddyfile(...))` from `apps/app/app/services/setup.py`.
-4. Starts API push, live event, and auto dialer workers.
+4. Starts CRM call-history delivery, live event, and auto dialer workers.
 
 The app keeps Asterisk lean. Product data stays in PostgreSQL and Asterisk files
 are generated only for the active feature set. CDR/CEL history is written to
@@ -472,7 +472,7 @@ Change here for system monitoring, log loading, CLI commands, SSL/Caddy settings
 security rules, blocked IPs, update execution, and custom generated Asterisk
 snippets.
 
-### API Push
+### CRM Integration
 
 | Item | Path |
 | --- | --- |
@@ -480,18 +480,22 @@ snippets.
 | API routes | `apps/app/app/features/api_push/api.py` |
 | Template | `apps/app/app/templates/api_push/index.html` |
 | Service | `apps/app/app/services/api_push.py` |
-| Main routes | `/api-push`, `/api-push/settings`, `/api-push/run`, `/api-push/dead-letters`, `/api-push/test-receiver/{entity_type}` |
+| Main routes | `/crm-integration`, `/crm-integration/connections/create`, `/crm-integration/connections/{id}/save`, `/crm-integration/connections/{id}/delete`, `/crm-integration/run`, `/ws/crm` |
 
 Buttons/actions:
 
-- Save settings form: `POST /api-push/settings/form`.
-- Run now: `POST /api-push/run`.
-- Resolve dead letter: `POST /api-push/dead-letters/resolve`.
+- Add a CRM: `POST /crm-integration/connections/create`.
+- Save or remove a CRM: `POST /crm-integration/connections/{id}/save` or `/delete`.
+- Run call-history delivery now: `POST /crm-integration/run`.
+- Resolve dead letter: `POST /crm-integration/dead-letters/resolve`.
 - JSON settings API: `GET/POST /api-push/settings`.
 - Test receiver: `POST /api-push/test-receiver/{entity_type}`.
+- Live normalized call events: authenticated CRM clients connect to `wss://<pbx-host>/ws/crm` with `X-API-Key`.
+- WebSocket frames use `{"type":"call_event","source":"omnipbx","data":{...}}`; idle connections receive a heartbeat every 25 seconds.
+- Completed call logs and callbacks continue through the retrying REST webhook delivery and CRM pull APIs.
+- Each CRM connection has its own API key, live WebSocket subscription, receiver URLs, and call-history retry state.
 
-Change here for outbound webhook/API delivery, payload shape, retries, dead
-letters, and test receiver payloads.
+The page is the CRM Integration setup surface. The historical `/api-push` page URL redirects here; API routes remain available for compatibility.
 
 ### Admin Accounts and SMTP
 
@@ -786,7 +790,7 @@ When adding schema:
 | Settings | `GET /settings`, `POST /settings/timezone`, `POST /settings/company-network` |
 | Status | `GET /status`, `GET /status/data`, `GET /status/usage`, `GET /status/logs`, and status POST actions |
 | System API | `POST /api/system/reload`, `GET /api/system/update`, `POST /api/system/update/check`, `POST /api/system/update/run` |
-| API push | `GET /api-push`, `GET/POST /api-push/settings`, `POST /api-push/settings/form`, `POST /api-push/run`, `GET /api-push/dead-letters`, `POST /api-push/dead-letters/resolve`, `POST /api-push/test-receiver/{entity_type}` |
+| CRM integration | `GET /crm-integration`, `POST /crm-integration/connections/...`, `POST /crm-integration/run`, `POST /crm-integration/dead-letters/resolve`, `WS /ws/crm`; legacy API Push endpoints remain available |
 | Admin accounts | `GET /admin-accounts`, create/update/delete/password/SMTP POST actions |
 | Softphone | `GET /softphone`, `POST /softphone/settings`, `POST /softphone/dnd/{extension}`, `GET /softphone/extension/download`, `GET /webphone/detached`, `/api/softphone/...` |
 | Backup/restore | `GET /backup-restore`, `POST /backup-restore/create`, `GET /backup-restore/download/{file_name}`, `POST /backup-restore/restore` |

@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block content %}
+{% if notice %}
+<div class="notice success"><strong>Success</strong> <span>{{ notice }}</span></div>
+{% endif %}
+{% if error %}
+<div class="notice error"><strong>Error</strong> <span>{{ error }}</span></div>
+{% endif %}
+
+<section class="users-page">
+  <div class="users-page-toolbar">
+    <div class="users-tabs" role="tablist" aria-label="Network sections">
+      <button type="button" class="users-tab active" data-net-tab="overview" role="tab" aria-selected="true">Overview &amp; IP</button>
+      <button type="button" class="users-tab" data-net-tab="ports" role="tab" aria-selected="false">Ports &amp; Firewall</button>
+      <button type="button" class="users-tab" data-net-tab="security" role="tab" aria-selected="false">IP Rules &amp; Bans</button>
+      <button type="button" class="users-tab" data-net-tab="diagnostics" role="tab" aria-selected="false">Diagnostics</button>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <form method="post" action="/network/sync-now" style="margin:0;"><button type="submit" class="secondary">Sync IP Now</button></form>
+      <button type="button" class="primary users-primary-action" id="open-ip-modal">+ Change Host IP</button>
+    </div>
+  </div>
+
+  <!-- POPUP MODAL: Host Network Interface (matches Add User modal) -->
+  <div class="action-panel panel" id="ip-action-panel" hidden>
+    <div class="section-header">
+      <h3>Configure Host Network Interface</h3>
+      <button type="button" class="secondary close-action-panel" id="close-ip-modal" aria-label="Close modal">×</button>
+    </div>
+    <form method="post" action="/network/apply-ip" class="action-form active">
+      <div class="field-grid three">
+        <div class="field">
+          <label for="net_iface">Interface</label>
+          <select id="net_iface" name="interface">
+            {% for iface in host_net.interfaces %}
+            <option value="{{ iface.name }}" {% if iface.name == host_net.primary_interface %}selected{% endif %}>{{ iface.name }} ({{ iface.state }} · {{ iface.ip or 'no ip' }})</option>
+            {% endfor %}
+            {% if not host_net.interfaces %}<option value="{{ host_net.primary_interface or 'eth0' }}">{{ host_net.primary_interface or 'eth0' }}</option>{% endif %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="net_mode">Mode</label>
+          <select id="net_mode" name="mode">
+            <option value="dhcp" {% if host_net.mode == 'dhcp' %}selected{% endif %}>DHCP (Automatic)</option>
+            <option value="static" {% if host_net.mode != 'dhcp' %}selected{% endif %}>Static IP</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="net_ip">IPv4 Address</label>
+          <input id="net_ip" type="text" name="ip_address" value="{{ host_net.ip_address or '' }}" placeholder="192.168.11.253">
+        </div>
+      </div>
+      <div class="field-grid three">
+        <div class="field">
+          <label for="net_prefix">Prefix (CIDR)</label>
+          <input id="net_prefix" type="number" name="prefix_len" value="{{ host_net.prefix_len or 24 }}" min="8" max="32">
+        </div>
+        <div class="field">
+          <label for="net_gw">Gateway</label>
+          <input id="net_gw" type="text" name="gateway" value="{{ host_net.gateway or '' }}" placeholder="192.168.11.1">
+        </div>
+        <div class="field">
+          <label for="net_dns">DNS Servers</label>
+          <input id="net_dns" type="text" name="dns_servers" value="{{ (host_net.dns_servers or ['8.8.8.8','1.1.1.1'])|join(', ') }}">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button type="submit" class="primary">Apply (60s Rollback)</button>
+        <button type="button" class="secondary" id="cancel-ip-modal">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- TAB 1: OVERVIEW & IP -->
+  <div class="net-tab-pane" data-net-pane="overview">
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Host &amp; Access Summary</h3>
+          <p>Cross-platform Host Agent ({{ host_net.os|upper }}) — automatically syncs IP changes to Caddy SSL, TURN, and Asterisk.</p>
+        </div>
+        <form method="post" action="/network/confirm-ip" style="margin:0;"><button type="submit" class="secondary">Confirm IP Change</button></form>
+      </div>
+      <div class="field-grid three">
+        <div class="panel" style="padding:14px;">
+          <div style="font-size:0.82rem;opacity:0.75;">Detected Host IP</div>
+          <div style="font-size:1.05rem;font-weight:600;margin-top:4px;">{{ host_net.ip_address or 'Unavailable' }} <span style="font-weight:400;opacity:0.75;">({{ host_net.mode or 'unknown' }})</span></div>
+        </div>
+        <div class="panel" style="padding:14px;">
+          <div style="font-size:0.82rem;opacity:0.75;">External Host</div>
+          <div style="font-size:1.05rem;font-weight:600;margin-top:4px;">{{ system_settings.external_host or 'Unset' }}</div>
+        </div>
+        <div class="panel" style="padding:14px;">
+          <div style="font-size:0.82rem;opacity:0.75;">Public URL &amp; CA</div>
+          <div style="font-size:1.05rem;font-weight:600;margin-top:4px;">
+            <a href="{{ system_settings.public_base_url or '#' }}" target="_blank">{{ system_settings.public_base_url or 'Unset' }}</a> ·
+            <a href="/status/ssl/root-ca.crt" style="font-size:0.88rem;">/lan-ca.crt</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Dynamic IP &amp; Access Policy</h3>
+          <p>Choose whether OmniPBX automatically follows the machine IP or stays pinned to a manual domain.</p>
+        </div>
+      </div>
+      <form method="post" action="/network/tracking-mode">
+        <div class="field-grid two">
+          <div class="field">
+            <label for="ip_tracking_mode">IP Tracking Mode</label>
+            <select id="ip_tracking_mode" name="ip_tracking_mode">
+              <option value="auto" {% if system_settings.ip_tracking_mode != 'manual' %}selected{% endif %}>Auto-Sync Host IP (Dynamic)</option>
+              <option value="manual" {% if system_settings.ip_tracking_mode == 'manual' %}selected{% endif %}>Manual (Public Domain / Custom)</option>
+            </select>
+          </div>
+          <div class="field" style="display:flex;align-items:flex-end;">
+            <label class="toggle-line" style="margin-bottom:8px;">
+              <input type="checkbox" name="ip_whitelist_strict" {% if system_settings.ip_whitelist_strict %}checked{% endif %}>
+              Strict IP Whitelist Mode (Block all non-whitelisted IPs)
+            </label>
+          </div>
+        </div>
+        <div style="margin-top:14px;"><button type="submit" class="primary">Save Policy</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TAB 2: PORTS & FIREWALL -->
+  <div class="net-tab-pane" data-net-pane="ports" hidden>
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>OS Firewall ({{ host_net.firewall.backend or 'ufw' }})</h3>
+          <p>Status: <strong>{{ 'ACTIVE' if host_net.firewall.enabled else 'INACTIVE' }}</strong>. Syncing opens only active OmniPBX ports and blocks blacklisted IPs.</p>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <form method="post" action="/network/firewall"><input type="hidden" name="action" value="enable"><button type="submit" class="primary">Sync &amp; Enable Firewall</button></form>
+          <form method="post" action="/network/firewall"><input type="hidden" name="action" value="disable"><button type="submit" class="secondary">Disable Firewall</button></form>
+        </div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Protocol</th><th>Port</th><th>Host Status</th></tr></thead>
+        <tbody>
+          {% for p in port_status %}
+          <tr>
+            <td>{{ p.proto|upper }}</td>
+            <td>{{ p.port }}</td>
+            <td>{% if p.is_omnipbx %}In Use (OmniPBX){% elif p.in_use %}In Use ({{ p.process }}){% else %}Available{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>OmniPBX Ports</h3>
+          <p>Saving updates <code>.env</code>, <code>Caddyfile</code>, and recreates the affected Docker containers.</p>
+        </div>
+      </div>
+      <form method="post" action="/network/ports">
+        <div class="field-grid three">
+          <div class="field"><label>HTTP Port</label><input type="number" name="public_http_port" value="{{ app_settings.public_http_port }}"></div>
+          <div class="field"><label>HTTPS Port</label><input type="number" name="public_https_port" value="{{ app_settings.public_https_port }}"></div>
+          <div class="field"><label>SIP Port</label><input type="number" name="sip_port" value="{{ app_settings.sip_port }}"></div>
+          <div class="field"><label>WSS Port</label><input type="number" name="wss_port" value="8089"></div>
+          <div class="field"><label>RTP Start</label><input type="number" name="rtp_start" value="{{ app_settings.rtp_start }}"></div>
+          <div class="field"><label>RTP End</label><input type="number" name="rtp_end" value="{{ app_settings.rtp_end }}"></div>
+          <div class="field"><label>TURN Port</label><input type="number" name="turn_port" value="{{ app_settings.turn_port }}"></div>
+        </div>
+        <div style="margin-top:14px;"><button type="submit" class="primary">Apply Ports &amp; Recreate Stack</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TAB 3: IP RULES & BANS -->
+  <div class="net-tab-pane" data-net-pane="security" hidden>
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>IP Whitelist &amp; Blacklist</h3>
+          <p>Enforced on HTTP/WebSocket requests, Asterisk PJSIP ACL, and OS firewall sync. Manage rules in <a href="/status#security">Advanced → Security</a>.</p>
+        </div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Type</th><th>Value</th><th>Reason</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for rule in security_rules %}
+          <tr><td>{{ rule.rule_type }}</td><td>{{ rule.value }}</td><td>{{ rule.note or '-' }}</td><td>{{ 'Enabled' if rule.enabled else 'Disabled' }}</td></tr>
+          {% else %}
+          <tr><td colspan="4">No IP rules configured yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy"><h3>Auto-Blocked IPs (Web &amp; SIP)</h3><p>Temporarily banned after repeated failed login or SIP auth attempts.</p></div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Type</th><th>Subject</th><th>Reason</th><th>Expires</th></tr></thead>
+        <tbody>
+          {% for ban in security_bans %}
+          <tr><td>{{ ban.subject_type }}</td><td>{{ ban.subject_value }}</td><td>{{ ban.reason }}</td><td>{{ ban.banned_until }}</td></tr>
+          {% else %}
+          <tr><td colspan="4">No active bans.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 4: DIAGNOSTICS -->
+  <div class="net-tab-pane" data-net-pane="diagnostics" hidden>
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Network Diagnostics</h3>
+          <p>Run Ping, DNS lookup, TCP reachability, Public WAN IP detection, or TURN check.</p>
+        </div>
+      </div>
+      <form id="diag-form">
+        <div class="field-grid three">
+          <div class="field">
+            <label for="diag_kind">Test Type</label>
+            <select id="diag_kind" name="kind">
+              <option value="ping">Ping</option>
+              <option value="dns">DNS Lookup</option>
+              <option value="tcp">TCP Port Check</option>
+              <option value="public_ip">Detect Public WAN IP</option>
+              <option value="turn_test">Test TURN Server</option>
+            </select>
+          </div>
+          <div class="field"><label for="diag_target">Host or IP</label><input id="diag_target" type="text" name="target" placeholder="8.8.8.8"></div>
+          <div class="field"><label for="diag_port">Port (TCP only)</label><input id="diag_port" type="number" name="port" placeholder="5060"></div>
+        </div>
+        <div style="margin-top:14px;"><button type="submit" class="primary">Run Diagnostic</button></div>
+      </form>
+      <pre class="code-block" id="diag-out" style="margin-top:14px;">Diagnostic output will appear here.</pre>
+    </div>
+  </div>
+</section>
+
+<script>
+document.querySelectorAll('[data-net-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-net-tab');
+    document.querySelectorAll('[data-net-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('[data-net-pane]').forEach(p => {
+      p.hidden = p.getAttribute('data-net-pane') !== target;
+    });
+  });
+});
+const ipPanel = document.getElementById('ip-action-panel');
+document.getElementById('open-ip-modal')?.addEventListener('click', () => { ipPanel.hidden = false; document.body.classList.add('users-dialog-open'); });
+document.getElementById('close-ip-modal')?.addEventListener('click', () => { ipPanel.hidden = true; document.body.classList.remove('users-dialog-open'); });
+document.getElementById('cancel-ip-modal')?.addEventListener('click', () => { ipPanel.hidden = true; document.body.classList.remove('users-dialog-open'); });
+
+document.getElementById('diag-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const out = document.getElementById('diag-out');
+  out.textContent = 'Running...';
+  const res = await fetch('/network/diagnostic', { method: 'POST', body: new FormData(e.target) });
+  const data = await res.json();
+  out.textContent = data.output || JSON.stringify(data);
+});
+</script>
+{% endblock %}

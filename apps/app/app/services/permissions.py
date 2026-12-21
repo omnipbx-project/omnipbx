@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 ALL_FEATURES = {
     "admin_accounts:manage", "admin_accounts:view",
     "api_push:manage", "api_push:send_test", "api_push:view",
+    "crm_integration:manage", "crm_integration:view",
     "audit_log:view",
     "backup_restore:backup", "backup_restore:restore", "backup_restore:view",
     "call_logs:export", "call_logs:recordings", "call_logs:view", "call_logs:view_own",
@@ -69,8 +70,12 @@ NAV_FEATURES = {
     "/welcome-messages": "voicemail:view",
     "/reports": "reports:view",
     "/settings": "settings:view",
+    "/network": "status:view",
+    "/call-quality": "reports:view",
     "/status": "status:view",
     "/api-push": "api_push:view",
+    "/crm-integration": "crm_integration:view",
+    "/erp-integration": "crm_integration:view",
 }
 
 
@@ -110,6 +115,10 @@ def features_for_principal(connection: psycopg.Connection, principal: dict | Non
 
 def has_feature(features: set[str], required: str) -> bool:
     if required == "call_logs:view_own" and "call_logs:view" in features:
+        return True
+    if required == "crm_integration:view" and "api_push:view" in features:
+        return True
+    if required == "crm_integration:manage" and "api_push:manage" in features:
         return True
     return required in features
 
@@ -212,10 +221,12 @@ def required_feature(method: str, path: str) -> str | None:
         if not write:
             return "backup_restore:view"
         return "backup_restore:restore" if path.endswith("/restore") else "backup_restore:backup"
-    if path.startswith("/api-push"):
+    if path.startswith(("/api-push", "/crm-integration", "/erp-integration")):
         if not write:
-            return "api_push:view"
-        return "api_push:send_test" if "test" in path or path.endswith("/run") else "api_push:manage"
+            return "crm_integration:view" if path.startswith(("/crm-integration", "/erp-integration")) else "api_push:view"
+        return "crm_integration:manage" if path.startswith(("/crm-integration", "/erp-integration")) else (
+            "api_push:send_test" if "test" in path or path.endswith("/run") else "api_push:manage"
+        )
     if path.startswith("/admin-accounts"):
         return "admin_accounts:manage" if write else "admin_accounts:view"
     if path == "/api/softphone/bootstrap":

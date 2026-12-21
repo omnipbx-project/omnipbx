@@ -1,7 +1,14 @@
+import asyncio
+import fcntl
+import json
+import os
+import pty
+import struct
+import termios
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 import psycopg
 
 from app.core.db import get_connection
@@ -14,6 +21,9 @@ from app.services.system_tools import (
     collect_system_usage,
     delete_security_rule,
     read_logs,
+    reboot_host_system,
+    restart_app_containers,
+    restart_asterisk_service,
     run_asterisk_cli,
     run_network_check,
     save_custom_config,
@@ -37,15 +47,127 @@ def status_page(
         request,
         "status/index.html",
         page_title="Advanced Tools",
-        page_description="Technical maintenance tools for system monitor, logs, Asterisk, network, security, and custom config.",
+        page_description="Technical maintenance tools for system monitor, logs, CLI, network, security, and custom config.",
         active_nav="/status",
         snapshot=build_advanced_snapshot(connection),
         update_overview=get_update_overview(get_settings()),
         result=request.query_params.get("result", ""),
         detail=request.query_params.get("detail", ""),
-        page_css=["/static/css/status.css"],
-        page_js=["/static/js/status.js", "/static/js/updates.js"],
+        page_css=["/static/vendor/xterm.css", "/static/css/status.css"],
+        page_js=["/static/vendor/xterm.min.js", "/static/vendor/xterm-addon-fit.min.js", "/static/js/status.js", "/static/js/updates.js"],
     )
+
+
+@router.post("/status/restart-asterisk")
+def status_restart_asterisk() -> dict[str, object]:
+    return restart_asterisk_service()
+
+
+@router.post("/status/restart-app")
+def status_restart_app() -> dict[str, object]:
+    return restart_app_containers()
+
+
+@router.post("/status/system-reboot")
+def status_system_reboot() -> dict[str, object]:
+    return reboot_host_system()
+
+
+@router.websocket("/status/terminal/ws")
+async def terminal_websocket(websocket: WebSocket) -> None:
+    mode = websocket.query_params.get("mode", "shell")
+    await websocket.accept()
+    
+    # Fork a PTY with requested stream command
+    master_fd, slave_fd = pty.openpty()
+    pid = os.fork()
+    if pid == 0:
+        os.close(master_fd)
+        os.setsid()
+        for fd in (0, 1, 2):
+            os.dup2(slave_fd, fd)
+        if slave_fd > 2:
+            os.close(slave_fd)
+        env = dict(os.environ)
+        env["TERM"] = "xterm-256color"
+        env["LANG"] = "en_US.UTF-8"
+        
+        if mode == "asterisk":
+            cmd = "/usr/sbin/asterisk" if os.path.exists("/usr/sbin/asterisk") else "asterisk"
+            os.execve(cmd, [cmd, "-rvvv"], env)
+        elif mode == "app":
+            # Live stream Docker application stdout/stderr
+            cmd = "/usr/local/bin/docker" if os.path.exists("/usr/local/bin/docker") else "docker"
+            os.execve(cmd, [cmd, "logs", "-f", "--tail", "100", "omnipbx-app"], env)
+        elif mode == "asterisk_messages":
+            cmd = "/usr/bin/tail" if os.path.exists("/usr/bin/tail") else "tail"
+            os.execve(cmd, [cmd, "-f", "-n", "100", "/var/log/asterisk/messages"], env)
+        elif mode == "asterisk_full":
+            cmd = "/usr/bin/tail" if os.path.exists("/usr/bin/tail") else "tail"
+            os.execve(cmd, [cmd, "-f", "-n", "100", "/var/log/asterisk/full"], env)
+        else:
+            shell = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
+            os.execve(shell, [shell, "-l"], env)
+        os._exit(1)
+        
+    os.close(slave_fd)
+    
+    # Set non-blocking for async reads
+    flags = fcntl.fcntl(master_fd, fcntl.F_GETFL)
+    fcntl.fcntl(master_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+
+    loop = asyncio.get_running_loop()
+
+    async def pty_reader():
+        try:
+            while True:
+                await asyncio.sleep(0.02)
+                try:
+                    data = os.read(master_fd, 4096)
+                    if not data:
+                        break
+                    await websocket.send_bytes(data)
+                except (BlockingIOError, InterruptedError):
+                    continue
+                except OSError:
+                    break
+        except Exception:
+            pass
+
+    reader_task = asyncio.create_task(pty_reader())
+
+    try:
+        while True:
+            message = await websocket.receive()
+            if "bytes" in message and message["bytes"]:
+                os.write(master_fd, message["bytes"])
+            elif "text" in message and message["text"]:
+                text_data = message["text"]
+                # Check for resize event: json format {"cols": 80, "rows": 24}
+                if text_data.startswith("{") and "cols" in text_data:
+                    try:
+                        cfg = json.loads(text_data)
+                        cols = int(cfg.get("cols", 80))
+                        rows = int(cfg.get("rows", 24))
+                        winsize = struct.pack("HHHH", rows, cols, 0, 0)
+                        fcntl.ioctl(master_fd, termios.TIOCSWINSZ, winsize)
+                        continue
+                    except Exception:
+                        pass
+                os.write(master_fd, text_data.encode("utf-8", errors="replace"))
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        reader_task.cancel()
+        try:
+            os.close(master_fd)
+        except OSError:
+            pass
+        try:
+            os.kill(pid, 9)
+            os.waitpid(pid, os.WNOHANG)
+        except OSError:
+            pass
 
 
 @router.get("/status/data")
@@ -61,8 +183,13 @@ def status_usage() -> dict[str, object]:
 
 
 @router.get("/status/logs")
-def status_logs(source: str = "asterisk", limit: int = 120, keyword: str = "") -> dict[str, object]:
-    return {"status": "ok", **read_logs(source, limit=limit, keyword=keyword)}
+def status_logs(
+    source: str = "asterisk",
+    limit: int = 120,
+    keyword: str = "",
+    connection: psycopg.Connection = Depends(get_connection),
+) -> dict[str, object]:
+    return {"status": "ok", **read_logs(source, limit=limit, keyword=keyword, connection=connection)}
 
 
 @router.post("/status/asterisk-cli")

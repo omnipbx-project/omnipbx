@@ -74,10 +74,86 @@
   font-family: var(--font-mono);
 }
 
-.advanced-log-table {
-  max-height: 520px;
-  overflow: auto;
+/* Log View Toggle & Live Stream Header */
+.log-view-toggle {
+  display: inline-flex;
+  gap: 4px;
+  background: color-mix(in srgb, var(--bg-panel-strong) 80%, transparent);
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
 }
+
+.view-btn {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  border: none;
+  font-weight: 500;
+  transition: all var(--transition-fast);
+}
+
+.view-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.live-stream-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.live-stream-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-indicator {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: pulse-live 1.8s infinite;
+}
+
+@keyframes pulse-live {
+  0% { transform: scale(0.95); opacity: 0.7; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.7; }
+}
+
+.log-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auto-refresh-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auto-refresh-label input {
+  width: auto;
+  min-height: auto;
+  cursor: pointer;
+}
+
 
 .advanced-log-table table {
   min-width: 860px;
@@ -103,3 +179,198 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Power Controls */
+.power-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.power-control-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-panel-strong) 70%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.power-control-card:hover {
+  border-color: var(--line-strong);
+}
+
+.power-control-card.warning-zone {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+  background: color-mix(in srgb, var(--danger-soft) 25%, color-mix(in srgb, var(--bg-panel-strong) 70%, transparent));
+}
+
+.power-control-card.warning-zone:hover {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.power-control-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.power-icon {
+  font-size: 1.35rem;
+  line-height: 1.2;
+  user-select: none;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.power-control-card strong {
+  font-size: 0.98rem;
+  font-weight: 600;
+  display: block;
+}
+
+.power-control-card p {
+  margin-top: 4px;
+  font-size: 0.83rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+
+/* Unified Power Button Styling */
+.power-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+}
+
+.power-btn .btn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* Telephony restart button */
+.power-btn.btn-telephony {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+}
+
+.power-btn.btn-telephony .btn-dot {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+
+.power-btn.btn-telephony:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.power-btn.btn-telephony:hover .btn-dot {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+/* App restart button */
+.power-btn.btn-app {
+  background: color-mix(in srgb, #3b82f6 15%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 35%, transparent);
+  color: #60a5fa;
+}
+
+.power-btn.btn-app .btn-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 6px #60a5fa;
+}
+
+.power-btn.btn-app:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
+.power-btn.btn-app:hover .btn-dot {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+/* Reboot host button */
+.power-btn.btn-danger {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  color: #f87171;
+}
+
+.power-btn.btn-danger .btn-dot {
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+.power-btn.btn-danger:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.power-btn.btn-danger:hover .btn-dot {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.power-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
+/* Interactive Terminal */
+.terminal-quick-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.terminal-box {
+  min-height: 440px;
+  height: 480px;
+  background: #0b0f19;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.terminal-box .xterm {
+  height: 100%;
+}
+
+.terminal-box .xterm-viewport {
+  border-radius: 6px;
+}
+
+.terminal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  gap: 12px;
+}
+

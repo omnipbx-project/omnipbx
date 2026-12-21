@@ -1,4 +1,5 @@
 from collections.abc import Generator
+import secrets
 
 import psycopg
 
@@ -13,6 +14,7 @@ def get_connection() -> Generator[psycopg.Connection, None, None]:
 
 def initialize_schema() -> None:
     settings = get_settings()
+    initial_crm_api_key = secrets.token_urlsafe(32)
     ddl = """
     CREATE TABLE IF NOT EXISTS extensions (
         id BIGSERIAL PRIMARY KEY,
@@ -354,6 +356,26 @@ def initialize_schema() -> None:
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS crm_integrations (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL UNIQUE,
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        call_logs_url VARCHAR(500),
+        callbacks_url VARCHAR(500),
+        api_key VARCHAR(255) NOT NULL UNIQUE,
+        timeout_seconds INTEGER NOT NULL DEFAULT 10,
+        poll_interval_seconds INTEGER NOT NULL DEFAULT 30,
+        verify_ssl BOOLEAN NOT NULL DEFAULT TRUE,
+        batch_limit INTEGER NOT NULL DEFAULT 200,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS crm_integration_migrations (
+        migration_key VARCHAR(100) PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE TABLE IF NOT EXISTS api_push_state (
         entity_type VARCHAR(20) NOT NULL,
         entity_key VARCHAR(150) NOT NULL,
@@ -600,7 +622,10 @@ def initialize_schema() -> None:
             cursor.execute("UPDATE extensions SET simultaneous_device_limit = 10 WHERE simultaneous_device_limit > 10")
             cursor.execute("ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'admin'")
             cursor.execute("ALTER TABLE api_push_settings ADD COLUMN IF NOT EXISTS realtime_events_url VARCHAR(500)")
-            cursor.execute("UPDATE api_push_settings SET api_key = 'omnipbx-test-key' WHERE api_key IS NULL OR api_key = ''")
+            cursor.execute(
+                "UPDATE api_push_settings SET api_key = %s WHERE api_key IS NULL OR api_key = '' OR api_key = 'omnipbx-test-key'",
+                (initial_crm_api_key,),
+            )
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS api_push_delivery_logs (
@@ -675,8 +700,54 @@ def initialize_schema() -> None:
                     id, enabled, call_logs_url, callbacks_url, realtime_events_url, public_base_url, api_key,
                     timeout_seconds, poll_interval_seconds, verify_ssl, batch_limit
                 )
-                VALUES (1, FALSE, NULL, NULL, NULL, NULL, 'omnipbx-test-key', 10, 30, TRUE, 200)
+                VALUES (1, FALSE, NULL, NULL, NULL, NULL, %s, 10, 30, TRUE, 200)
                 ON CONFLICT (id) DO NOTHING
+                """,
+                (initial_crm_api_key,),
+            )
+            cursor.execute(
+                """
+                INSERT INTO crm_integrations (
+                    name, enabled, call_logs_url, callbacks_url, api_key,
+                    timeout_seconds, poll_interval_seconds, verify_ssl, batch_limit
+                )
+                SELECT
+                    'Default CRM', enabled, call_logs_url, callbacks_url, api_key,
+                    timeout_seconds, poll_interval_seconds, verify_ssl, batch_limit
+                FROM api_push_settings
+                WHERE id = 1
+                  AND NOT EXISTS (
+                      SELECT 1 FROM crm_integration_migrations
+                      WHERE migration_key = 'api_push_to_crm_integrations_v1'
+                  )
+                ON CONFLICT (name) DO NOTHING
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE api_push_state
+                SET entity_key = 'crm' || (
+                    SELECT id::text FROM crm_integrations WHERE name = 'Default CRM'
+                ) || ':' || entity_key
+                WHERE EXISTS (SELECT 1 FROM crm_integrations WHERE name = 'Default CRM')
+                  AND NOT entity_key LIKE 'crm%:%'
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE api_push_dead_letters
+                SET entity_key = 'crm' || (
+                    SELECT id::text FROM crm_integrations WHERE name = 'Default CRM'
+                ) || ':' || entity_key
+                WHERE EXISTS (SELECT 1 FROM crm_integrations WHERE name = 'Default CRM')
+                  AND NOT entity_key LIKE 'crm%:%'
+                """
+            )
+            cursor.execute(
+                """
+                INSERT INTO crm_integration_migrations (migration_key)
+                VALUES ('api_push_to_crm_integrations_v1')
+                ON CONFLICT (migration_key) DO NOTHING
                 """
             )
             cursor.execute(

@@ -24,8 +24,12 @@
     </div>
   </div>
 
-  <section class="page-grid two-column">
-    <div class="panel">
+  <div class="users-page-toolbar" style="margin-bottom:4px;">
+    <div></div>
+    <button type="button" class="primary users-primary-action" id="open-admin_accounts-modal">+ Add Admin</button>
+  </div>
+  <section class="page-grid">
+    <div class="action-panel panel" id="admin_accounts-action-panel" {% if not edit_admin %}hidden{% endif %}>
       <div class="section-header">
         <div class="section-copy">
           <h3>Current admins</h3>
@@ -73,6 +77,7 @@
       {% else %}
       {{ empty_state("No admin accounts", "The owner account created during setup should appear here once the schema is fully initialized.") }}
       {% endif %}
+      <button type="button" class="secondary close-action-panel" id="close-admin_accounts-modal" aria-label="Close modal">×</button>
     </div>
 
     <div class="stack">
@@ -341,4 +346,20 @@
     </div>
   </section>
 </section>
+
+<script>
+(function() {
+  const panel = document.getElementById('admin_accounts-action-panel');
+  if (!panel) return;
+  if (!panel.hidden) document.body.classList.add('users-dialog-open');
+  document.getElementById('open-admin_accounts-modal')?.addEventListener('click', () => {
+    panel.hidden = false;
+    document.body.classList.add('users-dialog-open');
+  });
+  document.getElementById('close-admin_accounts-modal')?.addEventListener('click', () => {
+    panel.hidden = true;
+    document.body.classList.remove('users-dialog-open');
+  });
+})();
+</script>
 {% endblock %}

@@ -5,6 +5,8 @@ import json
 import os
 import secrets
 import socket
+import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -45,6 +47,86 @@ def is_setup_complete(connection: psycopg.Connection) -> bool:
     return bool(get_system_settings(connection).get("setup_completed"))
 
 
+def apply_os_timezone(timezone_name: str) -> None:
+    """Synchronize OS environment and Asterisk process to the selected timezone."""
+    timezone_name = (timezone_name or "").strip()
+    if not timezone_name:
+        return
+    try:
+        os.environ["TZ"] = timezone_name
+        if hasattr(time, "tzset"):
+            time.tzset()
+        zone_file = Path(f"/usr/share/zoneinfo/{timezone_name}")
+        if zone_file.exists():
+            localtime = Path("/etc/localtime")
+            if localtime.is_symlink() or localtime.exists():
+                try:
+                    localtime.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            try:
+                localtime.symlink_to(zone_file)
+            except OSError:
+                pass
+            try:
+                Path("/etc/timezone").write_text(timezone_name + "\n", encoding="utf-8")
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+def sync_system_time_ntp() -> dict[str, object]:
+    """Sync system time automatically via Network Time Protocol (NTP)."""
+    try:
+        completed = subprocess.run(
+            ["docker", "run", "--rm", "--privileged", "--net=host", "alpine", "ntpd", "-q", "-n", "-p", "pool.ntp.org"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        if completed.returncode == 0:
+            return {"ok": True, "message": "System time synchronized with network (NTP pool)."}
+    except Exception:
+        pass
+
+    # Fallback to HTTP Time API if NTP is blocked by firewall
+    try:
+        import urllib.request
+        import json
+        req = urllib.request.Request("https://timeapi.io/api/time/current/zone?timeZone=UTC", headers={"User-Agent": "OmniPBX/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            dt = f"{data['year']:04d}-{data['month']:02d}-{data['day']:02d} {data['hour']:02d}:{data['minute']:02d}:{data['seconds']:02d}"
+            return set_system_datetime(dt)
+    except Exception as exc:
+        return {"ok": False, "message": f"Network time sync failed: {exc}"}
+
+
+def set_system_datetime(datetime_str: str) -> dict[str, object]:
+    """Manually update system date and time."""
+    datetime_str = (datetime_str or "").strip()
+    if not datetime_str:
+        return {"ok": False, "message": "Date and time string required."}
+    try:
+        # Run date -s via privileged docker container to update host hardware/system clock
+        completed = subprocess.run(
+            ["docker", "run", "--rm", "--privileged", "alpine", "date", "-s", datetime_str],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=8,
+        )
+        if completed.returncode == 0:
+            return {"ok": True, "message": f"System date and time updated to {datetime_str}."}
+        else:
+            msg = completed.stderr.strip() or completed.stdout.strip()
+            return {"ok": False, "message": f"Could not set date: {msg}"}
+    except Exception as exc:
+        return {"ok": False, "message": f"Failed to set date: {exc}"}
+
+
 def save_timezone_setting(connection: psycopg.Connection, timezone_name: str) -> dict:
     timezone_name = (timezone_name or "").strip()
     try:
@@ -62,6 +144,7 @@ def save_timezone_setting(connection: psycopg.Connection, timezone_name: str) ->
             """,
             {"id": SETTINGS_ID, "timezone": timezone_name},
         )
+    apply_os_timezone(timezone_name)
     return get_system_settings(connection)
 
 
@@ -179,6 +262,7 @@ def save_company_network_settings(
 
     sync_asterisk_config(connection, reload_config=True)
     refresh_caddy_config(connection)
+    apply_os_timezone(timezone_name)
     return get_system_settings(connection)
 
 
@@ -436,6 +520,9 @@ def write_caddyfile(text: str) -> None:
 
 def _render_webphone_proxy_block() -> str:
     return (
+        "  handle /ws/crm* {\n"
+        "    reverse_proxy app:18000\n"
+        "  }\n"
         "  handle /ws* {\n"
         "    reverse_proxy https://app:8089 {\n"
         "      transport http {\n"
