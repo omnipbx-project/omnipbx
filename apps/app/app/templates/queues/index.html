@@ -107,46 +107,44 @@
             <input id="timeout" type="text" name="timeout" value="20">
           </div>
         </div>
-        <div class="field-grid two">
-          <div class="field">
-            <label for="member_type">Member Type</label>
-            <select id="member_type" name="member_type" data-queue-member-type>
-              <option value="extension">Extension</option>
-              <option value="group">Group</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Selected Members</label>
-            <div class="routing-target-picker" data-queue-member-picker>
-              <button type="button" class="routing-target-trigger" data-queue-member-trigger aria-expanded="false">
-                <span data-queue-member-label>Select members</span>
-                <strong>⌄</strong>
-              </button>
-              <div class="routing-target-menu" data-queue-member-menu hidden>
-                <div class="routing-target-options" data-member-kind="extension">
-                  {% for item in extensions %}
-                  <label class="routing-target-option">
-                    <input type="checkbox" name="member_value" value="{{ item.extension }}" data-label="{{ item.display_name }} ({{ item.extension }})">
-                    <span>{{ item.display_name }} <small>{{ item.extension }}</small></span>
-                  </label>
-                  {% else %}
-                  <span class="muted">No extensions created yet.</span>
-                  {% endfor %}
-                </div>
-                <div class="routing-target-options" data-member-kind="group" hidden>
-                  {% for item in groups %}
-                  <label class="routing-target-option">
-                    <input type="checkbox" name="member_value" value="{{ item.name }}" data-label="{{ item.name }} ({{ item.user_count }} users)">
-                    <span>{{ item.name }} <small>{{ item.user_count }} users</small></span>
-                  </label>
-                  {% else %}
-                  <span class="muted">No groups created yet.</span>
-                  {% endfor %}
-                </div>
-                <div class="routing-target-actions">
-                  <button type="button" class="secondary" data-queue-member-clear>Clear</button>
-                  <button type="button" data-queue-member-ok>OK</button>
-                </div>
+        <div class="field">
+          <label for="member_type">Member Type</label>
+          <select id="member_type" name="member_type" data-queue-member-type>
+            <option value="extension">Extension</option>
+            <option value="group">Group</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Selected Members</label>
+          <div class="routing-target-picker" data-queue-member-picker>
+            <button type="button" class="routing-target-trigger" data-queue-member-trigger aria-expanded="false">
+              <span data-queue-member-label>Select members</span>
+              <strong>⌄</strong>
+            </button>
+            <div class="routing-target-menu" data-queue-member-menu hidden>
+              <div class="routing-target-options" data-member-kind="extension">
+                {% for item in extensions %}
+                <label class="routing-target-option">
+                  <input type="checkbox" name="member_value" value="{{ item.extension }}" data-label="{{ item.display_name }} ({{ item.extension }})">
+                  <span>{{ item.display_name }} <small>{{ item.extension }}</small></span>
+                </label>
+                {% else %}
+                <span class="muted">No extensions created yet.</span>
+                {% endfor %}
+              </div>
+              <div class="routing-target-options" data-member-kind="group" hidden>
+                {% for item in groups %}
+                <label class="routing-target-option">
+                  <input type="checkbox" name="member_value" value="{{ item.name }}" data-label="{{ item.name }} ({{ item.user_count }} users)">
+                  <span>{{ item.name }} <small>{{ item.user_count }} users</small></span>
+                </label>
+                {% else %}
+                <span class="muted">No groups created yet.</span>
+                {% endfor %}
+              </div>
+              <div class="routing-target-actions">
+                <button type="button" class="secondary" data-queue-member-clear>Clear</button>
+                <button type="button" data-queue-member-ok>OK</button>
               </div>
             </div>
           </div>
