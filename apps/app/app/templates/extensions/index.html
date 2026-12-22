@@ -395,16 +395,109 @@
           <strong>{{ permission.name }}</strong>
           <p>{{ permission.description }}</p>
         </div>
+        <div class="perm-group-usage" title="{{ permission.group_names|join(', ') if permission.group_names else 'Not assigned to any group' }}">
+          <span class="perm-usage-badge {% if permission.group_count > 0 %}active{% endif %}">
+            {{ permission.group_count }} {{ 'group' if permission.group_count == 1 else 'groups' }} using this
+          </span>
+          {% if permission.group_names %}
+          <small class="perm-usage-list">{{ permission.group_names|join(', ') }}</small>
+          {% endif %}
+        </div>
         <div class="permission-chips">
           {% for feature in permission.features %}
           <span>{{ feature|replace("_", " ")|replace(":", " · ")|title }}</span>
           {% else %}
-          <span>No feature access selected</span>
+          <span class="perm-empty-chip">No feature access selected</span>
           {% endfor %}
         </div>
       </article>
       {% endfor %}
     </div>
+    <style>
+      .permission-grid, .users-card-grid {
+        align-items: stretch;
+      }
+      .permission-card {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: flex-start !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+        padding: 18px !important;
+      }
+      .permission-card .card-copy {
+        flex: 0 0 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        margin: 0 !important;
+      }
+      .permission-card .card-copy strong {
+        font-size: 16px;
+        line-height: 1.3;
+      }
+      .permission-card .card-copy p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.45;
+        opacity: 0.78;
+      }
+      .perm-group-usage {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .perm-usage-badge {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: rgba(148, 163, 184, 0.14);
+        color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+      }
+      .perm-usage-badge.active {
+        background: rgba(59, 130, 246, 0.16);
+        color: #93c5fd;
+        border-color: rgba(59, 130, 246, 0.35);
+      }
+      .perm-usage-list {
+        font-size: 11.5px;
+        color: rgba(148, 163, 184, 0.85);
+      }
+      .permission-card .permission-chips {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        align-content: flex-start !important;
+        gap: 6px !important;
+        margin-top: 2px !important;
+        flex: 0 0 auto !important;
+      }
+      .permission-card .permission-chips span {
+        display: inline-flex !important;
+        align-items: center !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        line-height: 1.3 !important;
+        white-space: nowrap !important;
+        background: rgba(30, 41, 59, 0.72) !important;
+        border: 1px solid rgba(148, 163, 184, 0.22) !important;
+        color: #e2e8f0 !important;
+      }
+      .permission-card .permission-chips span.perm-empty-chip {
+        opacity: 0.65;
+        font-style: italic;
+      }
+    </style>
   </section>
   {% endif %}
 </section>

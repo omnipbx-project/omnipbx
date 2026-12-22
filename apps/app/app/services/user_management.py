@@ -15,14 +15,23 @@ def list_permissions(connection: psycopg.Connection) -> list[dict]:
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT id, name, description, features
-            FROM user_permissions
-            ORDER BY CASE name WHEN 'User' THEN 0 WHEN 'Supervisor' THEN 1 WHEN 'Admin' THEN 2 ELSE 3 END, name
+            SELECT p.id, p.name, p.description, p.features,
+                   COUNT(DISTINCT g.id) AS group_count,
+                   COALESCE(
+                       ARRAY_AGG(DISTINCT g.name ORDER BY g.name) FILTER (WHERE g.name IS NOT NULL),
+                       ARRAY[]::text[]
+                   ) AS group_names
+            FROM user_permissions p
+            LEFT JOIN user_groups g ON g.permission_id = p.id
+            GROUP BY p.id, p.name, p.description, p.features
+            ORDER BY CASE p.name WHEN 'User' THEN 0 WHEN 'Supervisor' THEN 1 WHEN 'Admin' THEN 2 ELSE 3 END, p.name
             """
         )
         rows = list(cursor.fetchall())
     for row in rows:
         row["features"] = _normalize_features(row.get("features"))
+        row["group_count"] = int(row.get("group_count") or 0)
+        row["group_names"] = list(row.get("group_names") or [])
     return rows
 
 
