@@ -49,7 +49,11 @@ from app.services.asterisk import sync_asterisk_config
 from app.services.auth import AUTH_COOKIE_NAME, has_admin_users, resolve_session
 from app.services.live_events import live_event_hub
 from app.services.permissions import features_for_principal, first_allowed_path, has_feature, required_feature
-from app.services.security import request_security_decision
+from app.services.security import (
+    request_security_decision,
+    start_sip_bruteforce_worker,
+    stop_sip_bruteforce_worker,
+)
 from app.services.call_quality import ensure_call_quality_schema
 from app.services.erp_integration import (
     ensure_erp_schema,
@@ -81,7 +85,9 @@ async def lifespan(_: FastAPI):
     live_event_hub.start()
     start_auto_dialer_worker()
     start_erp_missed_sync_worker()
+    start_sip_bruteforce_worker()
     yield
+    stop_sip_bruteforce_worker()
     stop_erp_missed_sync_worker()
     stop_auto_dialer_worker()
     live_event_hub.stop()

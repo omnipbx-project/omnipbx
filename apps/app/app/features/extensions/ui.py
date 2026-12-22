@@ -172,6 +172,9 @@ def extensions_page(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> HTMLResponse:
     extensions = list_extensions(connection)
+    current_user = getattr(request.state, "current_user", None) or {}
+    if current_user.get("role") == "read_only":
+        extensions = [{**row, "secret": "••••••••"} for row in extensions]
     result = request.query_params.get("result", "")
     detail = request.query_params.get("detail", "")
     status_by_extension = {row["extension"]: "Unknown" for row in extensions}

@@ -11,7 +11,21 @@ from app.core.settings import get_settings
 from app.services.admin_accounts import normalize_admin_role
 
 
-BACKUP_VERSION = 1
+BACKUP_VERSION = 2
+BACKUP_TABLES = (
+    ("user_permissions", "id"),
+    ("user_groups", "id"),
+    ("extensions", "id"),
+    ("user_profiles", "extension"),
+    ("trunks", "id"),
+    ("queues_custom", "id"),
+    ("queue_members_custom", None),
+    ("ivr_menus", "id"),
+    ("ivr_options", "id"),
+    ("inbound_routes", "id"),
+    ("voicemail_mailboxes", "id"),
+    ("call_routing_rules", "id"),
+)
 
 
 def get_backup_dir() -> Path:
@@ -49,6 +63,13 @@ def create_backup_bundle(connection: psycopg.Connection, *, label: str, actor_us
     timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     safe_label = _slugify(label) if label else "omnipbx"
     file_path = backup_dir / f"omnipbx-backup-{timestamp}-{safe_label}.json"
+    tables_data: dict[str, list[dict]] = {}
+    for table_name, _ in BACKUP_TABLES:
+        try:
+            tables_data[table_name] = _fetch_all(connection, f"SELECT * FROM {table_name}")
+        except Exception:
+            tables_data[table_name] = []
+
     payload = {
         "version": BACKUP_VERSION,
         "label": label or "OmniPBX backup",
@@ -58,6 +79,7 @@ def create_backup_bundle(connection: psycopg.Connection, *, label: str, actor_us
         "admin_users": _fetch_all(connection, "SELECT id, username, password_hash, email, role, is_owner, created_at, updated_at FROM admin_users ORDER BY id"),
         "smtp_settings": _fetch_one(connection, "SELECT * FROM smtp_settings WHERE id = 1"),
         "internal_secrets": _fetch_all(connection, "SELECT key_name, secret_value, created_at, updated_at FROM internal_secrets ORDER BY key_name"),
+        "tables": tables_data,
     }
     with file_path.open("w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2, sort_keys=True, default=_json_default)
@@ -65,7 +87,7 @@ def create_backup_bundle(connection: psycopg.Connection, *, label: str, actor_us
 
 
 def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) -> None:
-    if int(backup_payload.get("version", 0)) != BACKUP_VERSION:
+    if int(backup_payload.get("version", 0)) not in {1, 2}:
         raise ValueError("Unsupported backup version.")
 
     system_settings = backup_payload.get("system_settings") or {}
@@ -170,6 +192,23 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
                 """,
                 secret,
             )
+
+        tables_data = backup_payload.get("tables") or {}
+        if isinstance(tables_data, dict):
+            from psycopg import sql as psql
+
+            for table_name, _ in BACKUP_TABLES:
+                rows = tables_data.get(table_name) or []
+                for row in rows:
+                    if not isinstance(row, dict) or not row:
+                        continue
+                    cols = list(row.keys())
+                    stmt = psql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT DO NOTHING").format(
+                        psql.Identifier(table_name),
+                        psql.SQL(", ").join(psql.Identifier(c) for c in cols),
+                        psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
+                    )
+                    cursor.execute(stmt, row)
 
 
 def load_backup_payload(file_path: Path) -> dict:

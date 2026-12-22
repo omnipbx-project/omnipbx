@@ -384,5 +384,37 @@ def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: i
     return {"scanned": True, "banned": newly_banned}
 
 
+_sip_scan_lock = None
+_sip_scan_started = False
+
+
+def start_sip_bruteforce_worker() -> None:
+    """Start a lightweight background thread that bans repeated SIP auth failures."""
+    import threading
+    import time
+
+    global _sip_scan_started
+    if _sip_scan_started:
+        return
+    _sip_scan_started = True
+
+    def _loop() -> None:
+        settings = get_settings()
+        while _sip_scan_started:
+            try:
+                with psycopg.connect(settings.db_dsn, autocommit=True) as connection:
+                    scan_asterisk_sip_bruteforce(connection, threshold=8)
+            except Exception:
+                pass
+            time.sleep(30)
+
+    threading.Thread(target=_loop, daemon=True, name="omnipbx-sip-bruteforce").start()
+
+
+def stop_sip_bruteforce_worker() -> None:
+    global _sip_scan_started
+    _sip_scan_started = False
+
+
 if __name__ == "__main__":
     raise SystemExit(run_cli(sys.argv[1:]))

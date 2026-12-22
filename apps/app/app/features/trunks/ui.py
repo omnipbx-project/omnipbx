@@ -39,6 +39,9 @@ def trunks_page(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> HTMLResponse:
     trunks = list_trunks(connection)
+    current_user = getattr(request.state, "current_user", None) or {}
+    if current_user.get("role") == "read_only":
+        trunks = [{**row, "password": "••••••••" if row.get("password") else ""} for row in trunks]
     result = request.query_params.get("result", "")
     detail = request.query_params.get("detail", "")
     return render_template(
