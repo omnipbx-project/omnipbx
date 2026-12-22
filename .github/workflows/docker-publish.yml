@@ -23,10 +23,10 @@ jobs:
       - name: Validate Python syntax
         run: python3 -m compileall -q apps/app/app scripts/omnipbxctl
 
-      - name: Run ERP API tests
+      - name: Run full test suite
         run: |
           python3 -m pip install -q -r apps/app/requirements.txt pytest
-          pytest tests/test_erp_api.py -v
+          pytest tests/ -q
 
       - name: Validate Compose config
         run: |

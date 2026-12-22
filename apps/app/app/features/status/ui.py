@@ -5,7 +5,7 @@ import os
 import pty
 import struct
 import termios
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -15,6 +15,7 @@ from app.core.db import get_connection
 from app.core.settings import get_settings
 from app.features.status.service import collect_status_snapshot
 from app.services.asterisk import sync_asterisk_config
+from app.services.auth import AUTH_COOKIE_NAME, resolve_session
 from app.services.setup import custom_certificate_ready, refresh_caddy_config, save_custom_certificate_files, save_ssl_settings
 from app.services.system_tools import (
     build_advanced_snapshot,
@@ -75,6 +76,16 @@ def status_system_reboot() -> dict[str, object]:
 
 @router.websocket("/status/terminal/ws")
 async def terminal_websocket(websocket: WebSocket) -> None:
+    origin = urlparse(websocket.headers.get("origin", "")).netloc
+    host = websocket.headers.get("host", "")
+    if not origin or not host or origin.lower() != host.lower():
+        await websocket.close(code=1008, reason="Forbidden origin")
+        return
+    with psycopg.connect(get_settings().db_dsn, autocommit=True) as conn:
+        user = resolve_session(conn, websocket.cookies.get(AUTH_COOKIE_NAME))
+    if not user or user.get("role") not in {"owner", "admin"}:
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
     mode = websocket.query_params.get("mode", "shell")
     await websocket.accept()
     

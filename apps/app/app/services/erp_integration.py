@@ -117,6 +117,7 @@ def ensure_erp_schema(connection: psycopg.Connection) -> None:
     with connection.cursor() as cursor:
         cursor.execute(ddl)
         cursor.execute("ALTER TABLE erp_api_clients ADD COLUMN IF NOT EXISTS key_plain TEXT NULL")
+        cursor.execute("UPDATE erp_api_clients SET key_plain = NULL WHERE key_plain IS NOT NULL")
         cursor.execute("ALTER TABLE erp_api_clients ADD COLUMN IF NOT EXISTS group_id BIGINT NULL REFERENCES user_groups(id) ON DELETE SET NULL")
         cursor.execute(
             """
@@ -168,7 +169,7 @@ def list_erp_clients(connection: psycopg.Connection) -> list[dict[str, Any]]:
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT c.id, c.name, c.username, c.key_prefix, c.key_plain, c.enabled, c.expires_at,
+            SELECT c.id, c.name, c.username, c.key_prefix, NULL::text AS key_plain, c.enabled, c.expires_at,
                    c.group_id, COALESCE(g.name, '') AS group_name,
                    c.allowed_supervisor_extensions, c.rate_limit_per_minute,
                    c.last_used_at, c.last_used_ip, c.created_at, c.updated_at
@@ -241,10 +242,10 @@ def create_erp_client(
                 group_id, allowed_supervisor_extensions, rate_limit_per_minute
             )
             VALUES (
-                %(name)s, %(username)s, %(key_hash)s, %(key_prefix)s, %(key_plain)s, TRUE, %(expires_at)s,
+                %(name)s, %(username)s, %(key_hash)s, %(key_prefix)s, NULL, TRUE, %(expires_at)s,
                 %(group_id)s, %(allowlist)s, %(rate)s
             )
-            RETURNING id, name, username, key_prefix, key_plain, enabled, expires_at,
+            RETURNING id, name, username, key_prefix, NULL::text AS key_plain, enabled, expires_at,
                       group_id, allowed_supervisor_extensions, rate_limit_per_minute, created_at
             """,
             {
@@ -252,7 +253,6 @@ def create_erp_client(
                 "username": clean_username,
                 "key_hash": key_hash,
                 "key_prefix": key_prefix,
-                "key_plain": plain_key,
                 "expires_at": expires_at,
                 "group_id": group_id,
                 "allowlist": allowlist,
@@ -276,19 +276,19 @@ def rotate_erp_client_key(
             cursor.execute(
                 """
                 UPDATE erp_api_clients
-                SET key_hash = %s, key_prefix = %s, key_plain = %s, updated_at = NOW()
+                SET key_hash = %s, key_prefix = %s, key_plain = NULL, updated_at = NOW()
                 WHERE id = %s
                 """,
-                (key_hash, key_prefix, plain_key, client_id),
+                (key_hash, key_prefix, client_id),
             )
         else:
             cursor.execute(
                 """
                 UPDATE erp_api_clients
-                SET key_hash = %s, key_prefix = %s, key_plain = %s, expires_at = %s, updated_at = NOW()
+                SET key_hash = %s, key_prefix = %s, key_plain = NULL, expires_at = %s, updated_at = NOW()
                 WHERE id = %s
                 """,
-                (key_hash, key_prefix, plain_key, expires_at, client_id),
+                (key_hash, key_prefix, expires_at, client_id),
             )
         return plain_key if cursor.rowcount > 0 else None
 

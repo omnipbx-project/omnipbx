@@ -200,7 +200,7 @@ class LiveOverviewTests(TestCase):
 
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["id"], "PJSIP/1002-00000000")
-        self.assertEqual(calls[0]["from"], "09639145345")
+        self.assertEqual(calls[0]["from"], "1002")
         self.assertEqual(calls[0]["to"], "+8801911419050")
         self.assertEqual(calls[0]["direction"], "Outgoing")
         self.assertEqual(calls[0]["trunk"], "icc")
