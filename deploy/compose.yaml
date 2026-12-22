@@ -28,6 +28,8 @@ services:
       OMNIPBX_AMI_PASSWORD: ${OMNIPBX_AMI_PASSWORD:-change-me}
     ports:
       - "${ASTERISK_SIP_PORT}:5060/udp"
+      - "${ASTERISK_SIP_PORT}:5060/tcp"
+      - "${ASTERISK_TLS_PORT:-5061}:5061/tcp"
       - "${ASTERISK_HTTPS_PORT:-8089}:8089"
       - "${ASTERISK_RTP_START}-${ASTERISK_RTP_END}:${ASTERISK_RTP_START}-${ASTERISK_RTP_END}/udp"
     volumes:

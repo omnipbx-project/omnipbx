@@ -14,7 +14,8 @@ router = APIRouter(prefix="/api/extensions", tags=["extensions"])
 def get_extensions(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> list[ExtensionRead]:
-    return list_extensions(connection)
+    rows = list_extensions(connection)
+    return [{**row, "secret": "••••••••"} for row in rows]
 
 
 @router.post("", response_model=ExtensionRead, status_code=status.HTTP_201_CREATED)

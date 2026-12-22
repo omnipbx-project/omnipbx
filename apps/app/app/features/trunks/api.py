@@ -14,7 +14,8 @@ router = APIRouter(prefix="/api/trunks", tags=["trunks"])
 def get_trunks(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> list[TrunkRead]:
-    return list_trunks(connection)
+    rows = list_trunks(connection)
+    return [{**row, "password": "••••••••" if row.get("password") else None} for row in rows]
 
 
 @router.post("", response_model=TrunkRead, status_code=status.HTTP_201_CREATED)
