@@ -403,13 +403,6 @@
           <small class="perm-usage-list">{{ permission.group_names|join(', ') }}</small>
           {% endif %}
         </div>
-        <div class="permission-chips">
-          {% for feature in permission.features %}
-          <span>{{ feature|replace("_", " ")|replace(":", " · ")|title }}</span>
-          {% else %}
-          <span class="perm-empty-chip">No feature access selected</span>
-          {% endfor %}
-        </div>
       </article>
       {% endfor %}
     </div>
