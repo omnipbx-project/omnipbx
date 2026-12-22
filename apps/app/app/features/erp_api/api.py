@@ -15,9 +15,10 @@ from starlette import status
 from app.core.db import get_connection
 from app.features.live_overview.service import start_supervisor_action
 from app.services.call_logs import resolve_recording_path, visible_cdr_condition
-from app.services.permissions import group_names_by_extension
+from app.services.permissions import features_for_principal, group_names_by_extension
 from app.services.erp_integration import (
     SIGNED_URL_TTL_SECONDS,
+    allowed_extensions_for_erp_client,
     authenticate_erp_key,
     check_rate_limit,
     claim_missed_call_record,
@@ -145,15 +146,19 @@ def erp_active_calls(
     group: str = Query(default=""),
     direction: str = Query(default="all"),
     state: str = Query(default="all"),
-    _: dict[str, Any] = Depends(require_erp_client),
+    client: dict[str, Any] = Depends(require_erp_client),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
     payload = get_active_calls_payload(ext=ext, direction=direction, state=state)
+    allowed_exts = allowed_extensions_for_erp_client(connection, client)
     groups = group_names_by_extension(connection)
     g_filter = group.strip().lower()
     enriched = []
     for item in payload["data"]:
-        g_name = groups.get(str(item.get("agent_ext") or ""), "")
+        agent_ext = str(item.get("agent_ext") or "")
+        if allowed_exts is not None and agent_ext not in allowed_exts:
+            continue
+        g_name = groups.get(agent_ext, "")
         if g_filter and g_name.lower() != g_filter:
             continue
         enriched.append({**item, "group_name": g_name})
@@ -172,15 +177,19 @@ def erp_extension_status(
     ext: str = Query(default=""),
     group: str = Query(default=""),
     status_filter: str = Query(default="all", alias="status"),
-    _: dict[str, Any] = Depends(require_erp_client),
+    client: dict[str, Any] = Depends(require_erp_client),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
     payload = get_extension_status_payload(ext=ext, status_filter=status_filter)
+    allowed_exts = allowed_extensions_for_erp_client(connection, client)
     groups = group_names_by_extension(connection)
     g_filter = group.strip().lower()
     enriched = []
     for item in payload["data"]:
-        g_name = groups.get(str(item.get("extension") or ""), "")
+        u_ext = str(item.get("extension") or "")
+        if allowed_exts is not None and u_ext not in allowed_exts:
+            continue
+        g_name = groups.get(u_ext, "")
         if g_filter and g_name.lower() != g_filter:
             continue
         enriched.append({**item, "group_name": g_name})
@@ -204,11 +213,16 @@ def erp_list_missed_calls(
     search: str = Query(default=""),
     cursor_token: str = Query(default="", alias="cursor"),
     limit: int = Query(default=50, ge=1, le=200),
-    _: dict[str, Any] = Depends(require_erp_client),
+    client: dict[str, Any] = Depends(require_erp_client),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
+    allowed_exts = allowed_extensions_for_erp_client(connection, client)
     where = ["1=1"]
     params: dict[str, Any] = {"limit": limit + 1}
+
+    if allowed_exts is not None:
+        where.append("queue_or_ext = ANY(%(allowed_exts)s)")
+        params["allowed_exts"] = list(allowed_exts)
 
     clean_status = status_filter.strip().lower()
     if clean_status and clean_status != "all":
@@ -460,11 +474,16 @@ def erp_list_cdr(
     has_recording: bool | None = Query(default=None),
     cursor_token: str = Query(default="", alias="cursor"),
     limit: int = Query(default=50, ge=1, le=200),
-    _: dict[str, Any] = Depends(require_erp_client),
+    client: dict[str, Any] = Depends(require_erp_client),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
+    allowed_exts = allowed_extensions_for_erp_client(connection, client)
     where = [visible_cdr_condition()]
     params: dict[str, Any] = {"limit": limit + 1}
+
+    if allowed_exts is not None:
+        where.append("(caller_extension = ANY(%(allowed_exts)s) OR callee_extension = ANY(%(allowed_exts)s))")
+        params["allowed_exts"] = list(allowed_exts)
 
     if start_date.strip():
         where.append("calldate >= %(start_date)s::timestamptz")
@@ -744,14 +763,26 @@ def erp_chanspy(
             content={"error": {"code": "INVALID_SUPERVISOR", "message": "Valid supervisor_ext is required."}},
         )
 
-    allowlist = parse_supervisor_allowlist(client.get("allowed_supervisor_extensions"))
-    if not allowlist or sup_ext not in allowlist:
+    # Check PBX group scope & live_overview:supervise permission
+    client_allowed_exts = allowed_extensions_for_erp_client(connection, client)
+    if client_allowed_exts is not None and sup_ext not in client_allowed_exts:
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
             content={
                 "error": {
-                    "code": "SUPERVISOR_NOT_ALLOWED",
-                    "message": f"Extension {sup_ext} is not in this CRM/ERP client's supervisor allowlist.",
+                    "code": "SUPERVISOR_NOT_IN_GROUP",
+                    "message": f"Extension {sup_ext} does not belong to this CRM/ERP client's group.",
+                }
+            },
+        )
+    sup_features = features_for_principal(connection, {"role": "user", "extension": sup_ext})
+    if "live_overview:supervise" not in sup_features:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={
+                "error": {
+                    "code": "SUPERVISOR_PERMISSION_REQUIRED",
+                    "message": f"Extension {sup_ext} does not have Supervisor (ChanSpy) permission in OmniPBX.",
                 }
             },
         )
@@ -779,6 +810,14 @@ def erp_chanspy(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={"error": {"code": "TARGET_REQUIRED", "message": "Provide target_channel or target_ext."}},
         )
+
+    if client_allowed_exts is not None:
+        ch_ext = target_ext or (channel_id.split("/", 1)[1].split("-", 1)[0] if channel_id.startswith("PJSIP/") else "")
+        if ch_ext not in client_allowed_exts:
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={"error": {"code": "TARGET_NOT_IN_GROUP", "message": "Cannot spy on calls outside this CRM/ERP client's group."}},
+            )
 
     if target_ext and target_ext == sup_ext:
         return JSONResponse(

@@ -32,7 +32,8 @@
   }
   .erp-field input[type="text"],
   .erp-field input[type="number"],
-  .erp-field input[type="password"] {
+  .erp-field input[type="password"],
+  .erp-field select {
     width: 100%;
     box-sizing: border-box;
     height: 38px;
@@ -158,8 +159,13 @@
         <input type="number" name="expires_days" min="1" max="3650" placeholder="Never" {% if client_count >= max_clients %}disabled{% endif %}>
       </label>
       <label class="erp-field">
-        <span>Supervisor Ext (ChanSpy)</span>
-        <input type="text" name="allowed_supervisor_extensions" placeholder="300,301" {% if client_count >= max_clients %}disabled{% endif %}>
+        <span>Group Access</span>
+        <select name="group_id_raw" {% if client_count >= max_clients %}disabled{% endif %}>
+          <option value="">All Groups (Admin)</option>
+          {% for g in groups %}
+          <option value="{{ g.id }}">{{ g.name }} ({{ g.user_count }} users)</option>
+          {% endfor %}
+        </select>
       </label>
       <label class="erp-field">
         <span>Rate Limit / min</span>
@@ -187,6 +193,11 @@
               <span class="erp-chevron">▶</span>
               <span class="erp-client-name">{{ client.name }}</span>
               <code style="font-size:12.5px; opacity:.8;">{{ client.username }}</code>
+              {% if client.group_name %}
+                <span class="erp-badge">{{ client.group_name }}</span>
+              {% else %}
+                <span class="erp-badge muted">All Groups</span>
+              {% endif %}
               {% if client.is_expired %}
                 <span class="erp-badge bad">Expired</span>
               {% elif client.enabled %}
@@ -227,8 +238,13 @@
                 <input type="text" name="expires_at_raw" value="{{ client.expires_at.isoformat() if client.expires_at else '' }}" placeholder="Never">
               </label>
               <label class="erp-field">
-                <span>Supervisor Ext</span>
-                <input type="text" name="allowed_supervisor_extensions" value="{{ client.allowed_supervisor_extensions }}" placeholder="300,301">
+                <span>Group Access</span>
+                <select name="group_id_raw">
+                  <option value="">All Groups (Admin)</option>
+                  {% for g in groups %}
+                  <option value="{{ g.id }}" {% if client.group_id == g.id %}selected{% endif %}>{{ g.name }} ({{ g.user_count }} users)</option>
+                  {% endfor %}
+                </select>
               </label>
               <label class="erp-field">
                 <span>Rate / min</span>

@@ -48,6 +48,7 @@ def ensure_erp_schema(connection: psycopg.Connection) -> None:
         key_plain TEXT NULL,
         enabled BOOLEAN NOT NULL DEFAULT TRUE,
         expires_at TIMESTAMPTZ NULL,
+        group_id BIGINT NULL REFERENCES user_groups(id) ON DELETE SET NULL,
         allowed_supervisor_extensions TEXT NOT NULL DEFAULT '',
         rate_limit_per_minute INTEGER NOT NULL DEFAULT 120,
         last_used_at TIMESTAMPTZ NULL,
@@ -116,6 +117,7 @@ def ensure_erp_schema(connection: psycopg.Connection) -> None:
     with connection.cursor() as cursor:
         cursor.execute(ddl)
         cursor.execute("ALTER TABLE erp_api_clients ADD COLUMN IF NOT EXISTS key_plain TEXT NULL")
+        cursor.execute("ALTER TABLE erp_api_clients ADD COLUMN IF NOT EXISTS group_id BIGINT NULL REFERENCES user_groups(id) ON DELETE SET NULL")
         cursor.execute(
             """
             INSERT INTO erp_sync_state (id, last_cdr_id, signing_secret)
@@ -166,11 +168,13 @@ def list_erp_clients(connection: psycopg.Connection) -> list[dict[str, Any]]:
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT id, name, username, key_prefix, key_plain, enabled, expires_at,
-                   allowed_supervisor_extensions, rate_limit_per_minute,
-                   last_used_at, last_used_ip, created_at, updated_at
-            FROM erp_api_clients
-            ORDER BY id ASC
+            SELECT c.id, c.name, c.username, c.key_prefix, c.key_plain, c.enabled, c.expires_at,
+                   c.group_id, COALESCE(g.name, '') AS group_name,
+                   c.allowed_supervisor_extensions, c.rate_limit_per_minute,
+                   c.last_used_at, c.last_used_ip, c.created_at, c.updated_at
+            FROM erp_api_clients c
+            LEFT JOIN user_groups g ON g.id = c.group_id
+            ORDER BY c.id ASC
             """
         )
         now = datetime.now(UTC)
@@ -190,12 +194,29 @@ def count_erp_clients(connection: psycopg.Connection) -> int:
         return int(row[0]) if row else 0
 
 
+def allowed_extensions_for_erp_client(
+    connection: psycopg.Connection,
+    client: dict[str, Any],
+) -> set[str] | None:
+    """Return set of extensions visible to this CRM/ERP client, or None for All Groups."""
+    group_id = client.get("group_id")
+    if not group_id:
+        return None
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT extension FROM user_profiles WHERE group_id = %s",
+            (int(group_id),),
+        )
+        return {str(row[0]).strip() for row in cursor.fetchall() if row[0]}
+
+
 def create_erp_client(
     connection: psycopg.Connection,
     *,
     name: str,
     username: str,
     expires_at: datetime | None = None,
+    group_id: int | None = None,
     allowed_supervisor_extensions: str = "",
     rate_limit_per_minute: int = 120,
 ) -> tuple[dict[str, Any], str]:
@@ -217,14 +238,14 @@ def create_erp_client(
             """
             INSERT INTO erp_api_clients (
                 name, username, key_hash, key_prefix, key_plain, enabled, expires_at,
-                allowed_supervisor_extensions, rate_limit_per_minute
+                group_id, allowed_supervisor_extensions, rate_limit_per_minute
             )
             VALUES (
                 %(name)s, %(username)s, %(key_hash)s, %(key_prefix)s, %(key_plain)s, TRUE, %(expires_at)s,
-                %(allowlist)s, %(rate)s
+                %(group_id)s, %(allowlist)s, %(rate)s
             )
             RETURNING id, name, username, key_prefix, key_plain, enabled, expires_at,
-                      allowed_supervisor_extensions, rate_limit_per_minute, created_at
+                      group_id, allowed_supervisor_extensions, rate_limit_per_minute, created_at
             """,
             {
                 "name": clean_name,
@@ -233,6 +254,7 @@ def create_erp_client(
                 "key_prefix": key_prefix,
                 "key_plain": plain_key,
                 "expires_at": expires_at,
+                "group_id": group_id,
                 "allowlist": allowlist,
                 "rate": rate,
             },
@@ -278,14 +300,13 @@ def update_erp_client(
     name: str,
     enabled: bool,
     expires_at: datetime | None,
-    allowed_supervisor_extensions: str,
-    rate_limit_per_minute: int,
+    group_id: int | None = None,
+    rate_limit_per_minute: int = 120,
 ) -> bool:
     clean_name = name.strip()
     if not clean_name:
         raise ValueError("Client name is required.")
     rate = max(10, min(1200, int(rate_limit_per_minute or 120)))
-    allowlist = ",".join(sorted(parse_supervisor_allowlist(allowed_supervisor_extensions)))
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -293,12 +314,12 @@ def update_erp_client(
             SET name = %s,
                 enabled = %s,
                 expires_at = %s,
-                allowed_supervisor_extensions = %s,
+                group_id = %s,
                 rate_limit_per_minute = %s,
                 updated_at = NOW()
             WHERE id = %s
             """,
-            (clean_name, enabled, expires_at, allowlist, rate, client_id),
+            (clean_name, enabled, expires_at, group_id, rate, client_id),
         )
         return cursor.rowcount > 0
 
@@ -328,10 +349,12 @@ def authenticate_erp_key(
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT id, name, username, key_hash, key_prefix, enabled, expires_at,
-                   allowed_supervisor_extensions, rate_limit_per_minute
-            FROM erp_api_clients
-            WHERE key_hash = %s
+            SELECT c.id, c.name, c.username, c.key_hash, c.key_prefix, c.enabled, c.expires_at,
+                   c.group_id, COALESCE(g.name, '') AS group_name,
+                   c.allowed_supervisor_extensions, c.rate_limit_per_minute
+            FROM erp_api_clients c
+            LEFT JOIN user_groups g ON g.id = c.group_id
+            WHERE c.key_hash = %s
             LIMIT 1
             """,
             (candidate_hash,),

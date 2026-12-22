@@ -21,6 +21,7 @@ from app.services.erp_integration import (
     rotate_erp_client_key,
     update_erp_client,
 )
+from app.services.user_management import list_groups
 from app.web import render_template
 
 router = APIRouter(tags=["erp-integration"])
@@ -79,6 +80,7 @@ def erp_integration_page(
         clients=clients,
         client_count=len(clients),
         max_clients=MAX_ERP_CLIENTS,
+        groups=list_groups(connection),
         base_url=base_url,
         audit_logs=audit_logs,
         result=request.query_params.get("result", ""),
@@ -93,18 +95,19 @@ def erp_create_client_ui(
     name: str = Form(min_length=1, max_length=120),
     username: str = Form(min_length=2, max_length=80),
     expires_days: str = Form(default=""),
-    allowed_supervisor_extensions: str = Form(default=""),
+    group_id_raw: str = Form(default=""),
     rate_limit_per_minute: int = Form(default=120, ge=10, le=1200),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
     try:
         expires_at = _parse_expiry(expires_days)
+        group_id = int(group_id_raw) if group_id_raw.strip().isdigit() else None
         client, plain_key = create_erp_client(
             connection,
             name=name,
             username=username,
             expires_at=expires_at,
-            allowed_supervisor_extensions=allowed_supervisor_extensions,
+            group_id=group_id,
             rate_limit_per_minute=rate_limit_per_minute,
         )
         record_erp_audit(
@@ -134,18 +137,19 @@ def erp_update_client_ui(
     name: str = Form(min_length=1, max_length=120),
     enabled_raw: str | None = Form(default=None),
     expires_at_raw: str = Form(default=""),
-    allowed_supervisor_extensions: str = Form(default=""),
+    group_id_raw: str = Form(default=""),
     rate_limit_per_minute: int = Form(default=120, ge=10, le=1200),
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
     try:
+        group_id = int(group_id_raw) if group_id_raw.strip().isdigit() else None
         updated = update_erp_client(
             connection,
             client_id,
             name=name,
             enabled=(enabled_raw is not None),
             expires_at=_parse_expiry(expires_at_raw),
-            allowed_supervisor_extensions=allowed_supervisor_extensions,
+            group_id=group_id,
             rate_limit_per_minute=rate_limit_per_minute,
         )
         record_erp_audit(
