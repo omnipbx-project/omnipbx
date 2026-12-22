@@ -9,6 +9,7 @@ from app.core.db import get_connection
 from app.features.live_overview.service import collect_live_overview, start_supervisor_action
 from app.services.live_events import live_event_hub
 from app.services.extensions import get_extension, list_extensions
+from app.services.permissions import allowed_extensions_for_principal, filter_overview_by_extensions
 from app.services.softphone import resolve_current_webphone
 from app.services.trunks import list_trunks
 from app.web import render_template
@@ -22,9 +23,10 @@ def live_overview_page(
     request: Request,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> HTMLResponse:
-    overview = _initial_overview(connection)
     current_user = getattr(request.state, "current_user", None) or {}
     user_features = set(getattr(request.state, "user_features", set()))
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+    overview = filter_overview_by_extensions(_initial_overview(connection), allowed_exts)
     can_supervise = _can_supervise_live_calls(current_user, user_features)
     supervisor_extensions = _supervisor_extensions(connection, current_user) if can_supervise else []
     supervisor_extension = _default_supervisor_extension(current_user, supervisor_extensions)
@@ -46,16 +48,27 @@ def live_overview_page(
 
 @router.get("/live-overview/data")
 def live_overview_data(
+    request: Request,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
-    return collect_live_overview(connection)
+    current_user = getattr(request.state, "current_user", None) or {}
+    user_features = set(getattr(request.state, "user_features", set()))
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+    return filter_overview_by_extensions(collect_live_overview(connection), allowed_exts)
 
 
 @router.get("/live-overview/events")
-async def live_overview_events(request: Request) -> StreamingResponse:
+async def live_overview_events(
+    request: Request,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> StreamingResponse:
+    current_user = getattr(request.state, "current_user", None) or {}
+    user_features = set(getattr(request.state, "user_features", set()))
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+
     async def event_stream():
         version = live_event_hub.version
-        overview = live_event_hub.get_snapshot() or _empty_overview()
+        overview = filter_overview_by_extensions(live_event_hub.get_snapshot() or _empty_overview(), allowed_exts)
         overview["event"] = "snapshot"
         yield f"data: {json.dumps(overview, default=str)}\n\n"
 
@@ -67,7 +80,7 @@ async def live_overview_events(request: Request) -> StreamingResponse:
                 yield ": keep-alive\n\n"
                 continue
             version = next_version
-            overview = live_event_hub.get_snapshot() or _empty_overview()
+            overview = filter_overview_by_extensions(live_event_hub.get_snapshot() or _empty_overview(), allowed_exts)
             overview["event"] = event_name
             yield f"data: {json.dumps(overview, default=str)}\n\n"
 
@@ -90,6 +103,11 @@ def supervisor_action(
     user_features = set(getattr(request.state, "user_features", set()))
     if not _can_supervise_live_calls(current_user, user_features):
         return {"ok": False, "message": "You do not have permission to use supervisor actions."}
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+    if allowed_exts is not None:
+        ch_ext = channel_id.split("/", 1)[1].split("-", 1)[0] if channel_id.startswith("PJSIP/") else ""
+        if ch_ext not in allowed_exts:
+            return {"ok": False, "message": "You can only monitor calls belonging to your own group."}
     resolved_extension = _resolve_supervisor_extension(
         connection,
         current_user,

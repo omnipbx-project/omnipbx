@@ -17,6 +17,7 @@ ALL_FEATURES = {
     "call_routing:manage", "call_routing:view",
     "callbacks:complete", "callbacks:take", "callbacks:view",
     "dashboard:view",
+    "data_scope:all", "data_scope:group", "data_scope:own",
     "groups:manage", "groups:view",
     "inbound_routes:manage", "inbound_routes:view",
     "ivrs:manage", "ivrs:view",
@@ -37,12 +38,14 @@ ALL_FEATURES = {
 BUILTIN_PERMISSION_FEATURES = {
     "User": {
         "dashboard:view",
+        "data_scope:own",
         "call_logs:view_own",
         "live_overview:view",
         "softphone:view",
     },
     "Supervisor": {
         "dashboard:view",
+        "data_scope:group",
         "live_overview:view",
         "live_overview:supervise",
         "users:view",
@@ -119,6 +122,83 @@ def has_feature(features: set[str], required: str) -> bool:
     if required == "crm_integration:manage" and "api_push:manage" in features:
         return True
     return required in features
+
+
+def allowed_extensions_for_principal(
+    connection: psycopg.Connection,
+    principal: dict | None,
+    user_features: set[str] | None = None,
+) -> set[str] | None:
+    """Return allowed extension set for data isolation, or None for unrestricted access."""
+    if not principal:
+        return set()
+    role = str(principal.get("role") or "")
+    if role != "user":
+        return None
+    features = user_features if user_features is not None else features_for_principal(connection, principal)
+    if "data_scope:all" in features:
+        return None
+    extension = str(principal.get("extension") or principal.get("username") or "").strip()
+    if not extension:
+        return set()
+    if "data_scope:group" in features:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT DISTINCT peer.extension
+                FROM user_profiles me
+                JOIN user_profiles peer ON peer.group_id = me.group_id
+                WHERE me.extension = %s
+                  AND me.group_id IS NOT NULL
+                """,
+                (extension,),
+            )
+            members = {str(row[0]).strip() for row in cursor.fetchall() if row[0]}
+        members.add(extension)
+        return members
+    return {extension}
+
+
+def group_names_by_extension(connection: psycopg.Connection) -> dict[str, str]:
+    """Map each extension to its assigned department/group name."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT profile.extension, group_row.name
+            FROM user_profiles profile
+            JOIN user_groups group_row ON group_row.id = profile.group_id
+            """
+        )
+        return {str(row[0]).strip(): str(row[1]).strip() for row in cursor.fetchall() if row[0] and row[1]}
+
+
+def filter_overview_by_extensions(
+    overview: dict[str, object],
+    allowed_exts: set[str] | None,
+) -> dict[str, object]:
+    """Filter a live overview snapshot so users only see their allowed group/own calls."""
+    if allowed_exts is None:
+        return overview
+    raw_calls = list(overview.get("active_calls") or [])
+    raw_users = list(overview.get("active_users") or [])
+    calls = []
+    for call in raw_calls:
+        c_from = str(call.get("from") or "").strip()
+        c_to = str(call.get("to") or "").strip()
+        c_id = str(call.get("id") or "")
+        ch_ext = c_id.split("/", 1)[1].split("-", 1)[0] if c_id.startswith("PJSIP/") else ""
+        if c_from in allowed_exts or c_to in allowed_exts or ch_ext in allowed_exts:
+            calls.append(call)
+    users = [u for u in raw_users if str(u.get("extension") or "").strip() in allowed_exts]
+    summary = dict(overview.get("summary") or {})
+    summary["active_calls"] = len(calls)
+    summary["active_users"] = len([u for u in users if u.get("status") in {"Online", "On Call"}])
+    return {
+        **overview,
+        "summary": summary,
+        "active_calls": calls,
+        "active_users": users,
+    }
 
 
 def filter_navigation(nav_sections: list[dict], features: set[str]) -> list[dict]:

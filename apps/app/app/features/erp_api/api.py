@@ -15,6 +15,7 @@ from starlette import status
 from app.core.db import get_connection
 from app.features.live_overview.service import start_supervisor_action
 from app.services.call_logs import resolve_recording_path, visible_cdr_condition
+from app.services.permissions import group_names_by_extension
 from app.services.erp_integration import (
     SIGNED_URL_TTL_SECONDS,
     authenticate_erp_key,
@@ -141,11 +142,23 @@ def erp_health(client: dict[str, Any] = Depends(require_erp_client)) -> dict[str
 def erp_active_calls(
     request: Request,
     ext: str = Query(default=""),
+    group: str = Query(default=""),
     direction: str = Query(default="all"),
     state: str = Query(default="all"),
     _: dict[str, Any] = Depends(require_erp_client),
+    connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
     payload = get_active_calls_payload(ext=ext, direction=direction, state=state)
+    groups = group_names_by_extension(connection)
+    g_filter = group.strip().lower()
+    enriched = []
+    for item in payload["data"]:
+        g_name = groups.get(str(item.get("agent_ext") or ""), "")
+        if g_filter and g_name.lower() != g_filter:
+            continue
+        enriched.append({**item, "group_name": g_name})
+    payload["data"] = enriched
+    payload["summary"]["total"] = len(enriched)
     return _json_with_etag(request, payload)
 
 
@@ -157,10 +170,22 @@ def erp_active_calls(
 def erp_extension_status(
     request: Request,
     ext: str = Query(default=""),
+    group: str = Query(default=""),
     status_filter: str = Query(default="all", alias="status"),
     _: dict[str, Any] = Depends(require_erp_client),
+    connection: psycopg.Connection = Depends(get_connection),
 ) -> Response:
     payload = get_extension_status_payload(ext=ext, status_filter=status_filter)
+    groups = group_names_by_extension(connection)
+    g_filter = group.strip().lower()
+    enriched = []
+    for item in payload["data"]:
+        g_name = groups.get(str(item.get("extension") or ""), "")
+        if g_filter and g_name.lower() != g_filter:
+            continue
+        enriched.append({**item, "group_name": g_name})
+    payload["data"] = enriched
+    payload["summary"]["total"] = len(enriched)
     return _json_with_etag(request, payload)
 
 
@@ -258,6 +283,13 @@ def erp_list_missed_calls(
         last_ts_iso = last_ts.isoformat() if isinstance(last_ts, datetime) else str(last_ts)
         next_cursor = encode_cursor(last_ts_iso, str(last_item["linkedid"]))
 
+    groups = group_names_by_extension(connection)
+    missed_data = []
+    for r in page_rows:
+        item = serialize_missed_call(dict(r))
+        item["group_name"] = groups.get(str(item.get("queue_or_ext") or ""), "")
+        missed_data.append(item)
+
     payload = {
         "summary": {
             "pending": int(summary_row.get("pending") or 0),
@@ -270,7 +302,7 @@ def erp_list_missed_calls(
             "has_more": has_more,
             "next_cursor": next_cursor,
         },
-        "data": [serialize_missed_call(dict(r)) for r in page_rows],
+        "data": missed_data,
     }
     return _json_with_etag(request, payload)
 
@@ -508,6 +540,7 @@ def erp_list_cdr(
         next_cursor = encode_cursor(c_dt_iso, str(last_item["id"]))
 
     base_url = str(request.base_url).rstrip("/")
+    groups = group_names_by_extension(connection)
     data: list[dict[str, Any]] = []
     for r in page_rows:
         rec = str(r.get("recordingfile") or "").strip()
@@ -530,6 +563,7 @@ def erp_list_cdr(
                 "caller": str(r.get("src") or ""),
                 "callee": str(r.get("dst") or ""),
                 "agent_ext": agent_ext,
+                "group_name": groups.get(agent_ext, ""),
                 "queue_name": str(r.get("queue_name") or ""),
                 "trunk_name": str(r.get("trunk_name") or ""),
                 "disposition": str(r.get("disposition") or ""),

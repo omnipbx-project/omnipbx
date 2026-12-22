@@ -9,6 +9,7 @@ import psycopg
 from app.core.db import get_connection
 from app.services.call_logs import agent_call_log_scope, list_call_logs, sync_cdr_from_asterisk
 from app.services.date_ranges import date_range_context, resolve_date_range
+from app.services.permissions import allowed_extensions_for_principal
 from app.services.setup import get_system_settings
 from app.web import render_template
 
@@ -49,13 +50,25 @@ def call_logs_page(
         agent_extension=_agent_extension_scope(request),
         limit=limit,
     )
+    current_user = getattr(request.state, "current_user", None)
+    user_features = set(getattr(request.state, "user_features", set()))
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+    rows = report["rows"]
+    if allowed_exts is not None:
+        rows = [
+            r for r in rows
+            if str(r.get("caller_extension") or "") in allowed_exts
+            or str(r.get("callee_extension") or "") in allowed_exts
+            or str(r.get("src") or "") in allowed_exts
+            or str(r.get("dst") or "") in allowed_exts
+        ]
     return render_template(
         request,
         "call_logs/index.html",
         page_title="Call Log",
         page_description="A simple 3CX-style call log for all, missed, abandoned, incoming, and outgoing calls.",
         active_nav="/call-logs",
-        rows=report["rows"],
+        rows=rows,
         summary=report["summary"],
         categories=report["categories"],
         category=report["category"],

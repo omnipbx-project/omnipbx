@@ -678,6 +678,10 @@ def initialize_schema() -> None:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_src ON cdr_raw (src)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_dst ON cdr_raw (dst)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_cdr_raw_updated_at ON cdr_raw (updated_at DESC)")
+            cursor.execute("ALTER TABLE user_groups ADD COLUMN IF NOT EXISTS code VARCHAR(32) NULL")
+            cursor.execute("ALTER TABLE user_groups ADD COLUMN IF NOT EXISTS location VARCHAR(120) NULL")
+            cursor.execute("ALTER TABLE user_groups ADD COLUMN IF NOT EXISTS manager_extension VARCHAR(32) NULL")
+            cursor.execute("ALTER TABLE user_groups ADD COLUMN IF NOT EXISTS company_id BIGINT NULL")
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS voicemail_mailboxes (

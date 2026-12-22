@@ -6,6 +6,7 @@ import psycopg
 
 from app.core.db import get_connection
 from app.services.call_logs import complete_callback_followup, list_callback_worklist, take_callback_followup, update_callback_followup
+from app.services.permissions import allowed_extensions_for_principal
 from app.web import render_template
 
 
@@ -20,13 +21,24 @@ def callbacks_page(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> HTMLResponse:
     report = list_callback_worklist(connection, search=search, open_only=open_only)
+    current_user = getattr(request.state, "current_user", None)
+    user_features = set(getattr(request.state, "user_features", set()))
+    allowed_exts = allowed_extensions_for_principal(connection, current_user, user_features)
+    rows = report["rows"]
+    if allowed_exts is not None:
+        rows = [
+            r for r in rows
+            if str(r.get("callee_extension") or "") in allowed_exts
+            or str(r.get("caller_extension") or "") in allowed_exts
+            or str(r.get("extension") or "") in allowed_exts
+        ]
     return render_template(
         request,
         "callbacks/index.html",
         page_title="Follow Up",
         page_description="A simple team list for missed and abandoned calls that still need a callback.",
         active_nav="/callbacks",
-        rows=report["rows"],
+        rows=rows,
         summary=report["summary"],
         search=search,
         open_only=open_only,
