@@ -99,6 +99,10 @@ services:
       - --no-cli
       - --no-tls
       - --no-dtls
+      - --no-loopback-peers
+      - --no-multicast-peers
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
       - --log-file=stdout
     ports:
       - "${OMNIPBX_TURN_PORT:-3478}:${OMNIPBX_TURN_PORT:-3478}/udp"

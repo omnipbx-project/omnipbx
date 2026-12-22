@@ -60,6 +60,7 @@ from app.services.erp_integration import (
     start_erp_missed_sync_worker,
     stop_erp_missed_sync_worker,
 )
+from app.services.retention import start_retention_worker, stop_retention_worker
 from app.services.network_manager import ensure_network_schema, start_network_sync_worker, sync_dynamic_host_ip
 from app.services.setup import get_system_settings, is_setup_complete, render_caddyfile, write_caddyfile
 from app.services.user_management import PHOTO_DIR
@@ -86,7 +87,9 @@ async def lifespan(_: FastAPI):
     start_auto_dialer_worker()
     start_erp_missed_sync_worker()
     start_sip_bruteforce_worker()
+    start_retention_worker()
     yield
+    stop_retention_worker()
     stop_sip_bruteforce_worker()
     stop_erp_missed_sync_worker()
     stop_auto_dialer_worker()
