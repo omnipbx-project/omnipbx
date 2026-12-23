@@ -26,9 +26,15 @@ BACKUP_TABLES = (
     ("ivr_options", "id"),
     ("inbound_routes", "id"),
     ("working_hours", "id"),
+    ("welcome_messages", "id"),
     ("softphone_settings", None),
     ("voicemail_mailboxes", "id"),
     ("call_routing_rules", "id"),
+    ("autodialer_campaigns", "id"),
+    ("autodialer_leads", "id"),
+    ("advanced_network_settings", "id"),
+    ("advanced_security_rules", "id"),
+    ("advanced_custom_config", "id"),
 )
 
 
@@ -71,7 +77,7 @@ def create_backup_bundle(connection: psycopg.Connection, *, label: str, actor_us
     for table_name, _ in BACKUP_TABLES:
         try:
             tables_data[table_name] = _fetch_all(connection, f"SELECT * FROM {table_name}")
-        except Exception:
+        except psycopg.errors.UndefinedTable:
             tables_data[table_name] = []
 
     payload = {
@@ -99,134 +105,145 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
     smtp_settings = backup_payload.get("smtp_settings") or {}
     internal_secrets = backup_payload.get("internal_secrets") or []
 
-    with connection.cursor() as cursor:
-        if system_settings:
-            cursor.execute(
-                """
-                INSERT INTO system_settings (
-                    id, setup_completed, company_name, country, timezone, default_language, dialing_region,
-                    deployment_mode, access_mode, behind_nat, external_host, ssl_mode, ssl_contact_email, admin_email,
-                    sip_port, rtp_start, rtp_end, local_networks, public_base_url, caddy_enabled
-                )
-                VALUES (
-                    %(id)s, %(setup_completed)s, %(company_name)s, %(country)s, %(timezone)s, %(default_language)s, %(dialing_region)s,
-                    %(deployment_mode)s, %(access_mode)s, %(behind_nat)s, %(external_host)s, %(ssl_mode)s, %(ssl_contact_email)s, %(admin_email)s,
-                    %(sip_port)s, %(rtp_start)s, %(rtp_end)s, %(local_networks)s, %(public_base_url)s, %(caddy_enabled)s
-                )
-                ON CONFLICT (id) DO UPDATE SET
-                    setup_completed = EXCLUDED.setup_completed,
-                    company_name = EXCLUDED.company_name,
-                    country = EXCLUDED.country,
-                    timezone = EXCLUDED.timezone,
-                    default_language = EXCLUDED.default_language,
-                    dialing_region = EXCLUDED.dialing_region,
-                    deployment_mode = EXCLUDED.deployment_mode,
-                    access_mode = EXCLUDED.access_mode,
-                    behind_nat = EXCLUDED.behind_nat,
-                    external_host = EXCLUDED.external_host,
-                    ssl_mode = EXCLUDED.ssl_mode,
-                    ssl_contact_email = EXCLUDED.ssl_contact_email,
-                    admin_email = EXCLUDED.admin_email,
-                    sip_port = EXCLUDED.sip_port,
-                    rtp_start = EXCLUDED.rtp_start,
-                    rtp_end = EXCLUDED.rtp_end,
-                    local_networks = EXCLUDED.local_networks,
-                    public_base_url = EXCLUDED.public_base_url,
-                    caddy_enabled = EXCLUDED.caddy_enabled,
-                    updated_at = NOW()
-                """,
-                {**system_settings, "id": 1},
-            )
-
-        if smtp_settings:
-            cursor.execute(
-                """
-                INSERT INTO smtp_settings (
-                    id, enabled, mail_from, mail_from_name, mail_username, mail_server, mail_port,
-                    mail_starttls, mail_ssl_tls, use_credentials, validate_certs
-                )
-                VALUES (
-                    %(id)s, %(enabled)s, %(mail_from)s, %(mail_from_name)s, %(mail_username)s, %(mail_server)s, %(mail_port)s,
-                    %(mail_starttls)s, %(mail_ssl_tls)s, %(use_credentials)s, %(validate_certs)s
-                )
-                ON CONFLICT (id) DO UPDATE SET
-                    enabled = EXCLUDED.enabled,
-                    mail_from = EXCLUDED.mail_from,
-                    mail_from_name = EXCLUDED.mail_from_name,
-                    mail_username = EXCLUDED.mail_username,
-                    mail_server = EXCLUDED.mail_server,
-                    mail_port = EXCLUDED.mail_port,
-                    mail_starttls = EXCLUDED.mail_starttls,
-                    mail_ssl_tls = EXCLUDED.mail_ssl_tls,
-                    use_credentials = EXCLUDED.use_credentials,
-                    validate_certs = EXCLUDED.validate_certs,
-                    updated_at = NOW()
-                """,
-                {**smtp_settings, "id": 1},
-            )
-
-        for admin in admin_users:
-            role = normalize_admin_role(admin.get("role"), fallback="owner" if admin.get("is_owner") else "admin")
-            cursor.execute(
-                """
-                INSERT INTO admin_users (username, password_hash, email, role, is_owner, created_at, updated_at)
-                VALUES (%(username)s, %(password_hash)s, %(email)s, %(role)s, %(is_owner)s, COALESCE(%(created_at)s, NOW()), COALESCE(%(updated_at)s, NOW()))
-                ON CONFLICT (username) DO UPDATE SET
-                    password_hash = EXCLUDED.password_hash,
-                    email = EXCLUDED.email,
-                    role = EXCLUDED.role,
-                    is_owner = EXCLUDED.is_owner,
-                    updated_at = NOW()
-                """,
-                {
-                    **admin,
-                    "role": role,
-                    "is_owner": role == "owner",
-                },
-            )
-
-        for secret in internal_secrets:
-            cursor.execute(
-                """
-                INSERT INTO internal_secrets (key_name, secret_value)
-                VALUES (%(key_name)s, %(secret_value)s)
-                ON CONFLICT (key_name) DO UPDATE SET
-                    secret_value = EXCLUDED.secret_value,
-                    updated_at = NOW()
-                """,
-                secret,
-            )
-
-        tables_data = backup_payload.get("tables") or {}
-        if isinstance(tables_data, dict):
-            from psycopg import sql as psql
-            from psycopg.types.json import Jsonb
-
-            for table_name, pk_col in BACKUP_TABLES:
-                rows = tables_data.get(table_name) or []
-                for row in rows:
-                    if not isinstance(row, dict) or not row:
-                        continue
-                    cols = list(row.keys())
-                    params = {
-                        c: (Jsonb(v) if isinstance(v, (dict, list)) else v)
-                        for c, v in row.items()
-                    }
-                    stmt = psql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT DO NOTHING").format(
-                        psql.Identifier(table_name),
-                        psql.SQL(", ").join(psql.Identifier(c) for c in cols),
-                        psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            if system_settings:
+                cursor.execute(
+                    """
+                    INSERT INTO system_settings (
+                        id, setup_completed, company_name, country, timezone, default_language, dialing_region,
+                        deployment_mode, access_mode, behind_nat, external_host, ssl_mode, ssl_contact_email, admin_email,
+                        sip_port, rtp_start, rtp_end, local_networks, public_base_url, caddy_enabled
                     )
-                    cursor.execute(stmt, params)
-                if pk_col == "id" and rows:
-                    try:
+                    VALUES (
+                        %(id)s, %(setup_completed)s, %(company_name)s, %(country)s, %(timezone)s, %(default_language)s, %(dialing_region)s,
+                        %(deployment_mode)s, %(access_mode)s, %(behind_nat)s, %(external_host)s, %(ssl_mode)s, %(ssl_contact_email)s, %(admin_email)s,
+                        %(sip_port)s, %(rtp_start)s, %(rtp_end)s, %(local_networks)s, %(public_base_url)s, %(caddy_enabled)s
+                    )
+                    ON CONFLICT (id) DO UPDATE SET
+                        setup_completed = EXCLUDED.setup_completed,
+                        company_name = EXCLUDED.company_name,
+                        country = EXCLUDED.country,
+                        timezone = EXCLUDED.timezone,
+                        default_language = EXCLUDED.default_language,
+                        dialing_region = EXCLUDED.dialing_region,
+                        deployment_mode = EXCLUDED.deployment_mode,
+                        access_mode = EXCLUDED.access_mode,
+                        behind_nat = EXCLUDED.behind_nat,
+                        external_host = EXCLUDED.external_host,
+                        ssl_mode = EXCLUDED.ssl_mode,
+                        ssl_contact_email = EXCLUDED.ssl_contact_email,
+                        admin_email = EXCLUDED.admin_email,
+                        sip_port = EXCLUDED.sip_port,
+                        rtp_start = EXCLUDED.rtp_start,
+                        rtp_end = EXCLUDED.rtp_end,
+                        local_networks = EXCLUDED.local_networks,
+                        public_base_url = EXCLUDED.public_base_url,
+                        caddy_enabled = EXCLUDED.caddy_enabled,
+                        updated_at = NOW()
+                    """,
+                    {**system_settings, "id": 1},
+                )
+
+            if smtp_settings:
+                cursor.execute(
+                    """
+                    INSERT INTO smtp_settings (
+                        id, enabled, mail_from, mail_from_name, mail_username, mail_server, mail_port,
+                        mail_starttls, mail_ssl_tls, use_credentials, validate_certs
+                    )
+                    VALUES (
+                        %(id)s, %(enabled)s, %(mail_from)s, %(mail_from_name)s, %(mail_username)s, %(mail_server)s, %(mail_port)s,
+                        %(mail_starttls)s, %(mail_ssl_tls)s, %(use_credentials)s, %(validate_certs)s
+                    )
+                    ON CONFLICT (id) DO UPDATE SET
+                        enabled = EXCLUDED.enabled,
+                        mail_from = EXCLUDED.mail_from,
+                        mail_from_name = EXCLUDED.mail_from_name,
+                        mail_username = EXCLUDED.mail_username,
+                        mail_server = EXCLUDED.mail_server,
+                        mail_port = EXCLUDED.mail_port,
+                        mail_starttls = EXCLUDED.mail_starttls,
+                        mail_ssl_tls = EXCLUDED.mail_ssl_tls,
+                        use_credentials = EXCLUDED.use_credentials,
+                        validate_certs = EXCLUDED.validate_certs,
+                        updated_at = NOW()
+                    """,
+                    {**smtp_settings, "id": 1},
+                )
+
+            for admin in admin_users:
+                role = normalize_admin_role(admin.get("role"), fallback="owner" if admin.get("is_owner") else "admin")
+                cursor.execute(
+                    """
+                    INSERT INTO admin_users (username, password_hash, email, role, is_owner, created_at, updated_at)
+                    VALUES (%(username)s, %(password_hash)s, %(email)s, %(role)s, %(is_owner)s, COALESCE(%(created_at)s, NOW()), COALESCE(%(updated_at)s, NOW()))
+                    ON CONFLICT (username) DO UPDATE SET
+                        password_hash = EXCLUDED.password_hash,
+                        email = EXCLUDED.email,
+                        role = EXCLUDED.role,
+                        is_owner = EXCLUDED.is_owner,
+                        updated_at = NOW()
+                    """,
+                    {
+                        **admin,
+                        "role": role,
+                        "is_owner": role == "owner",
+                    },
+                )
+
+            for secret in internal_secrets:
+                cursor.execute(
+                    """
+                    INSERT INTO internal_secrets (key_name, secret_value)
+                    VALUES (%(key_name)s, %(secret_value)s)
+                    ON CONFLICT (key_name) DO UPDATE SET
+                        secret_value = EXCLUDED.secret_value,
+                        updated_at = NOW()
+                    """,
+                    secret,
+                )
+
+            tables_data = backup_payload.get("tables") or {}
+            if isinstance(tables_data, dict):
+                from psycopg import sql as psql
+                from psycopg.types.json import Jsonb
+
+                for table_name, pk_col in BACKUP_TABLES:
+                    rows = tables_data.get(table_name) or []
+                    for row in rows:
+                        if not isinstance(row, dict) or not row:
+                            continue
+                        cols = list(row.keys())
+                        params = {
+                            c: (Jsonb(v) if isinstance(v, (dict, list)) else v)
+                            for c, v in row.items()
+                        }
+                        update_cols = [c for c in cols if c != pk_col]
+                        if pk_col and pk_col in cols and update_cols:
+                            stmt = psql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT ({}) DO UPDATE SET {}").format(
+                                psql.Identifier(table_name),
+                                psql.SQL(", ").join(psql.Identifier(c) for c in cols),
+                                psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
+                                psql.Identifier(pk_col),
+                                psql.SQL(", ").join(
+                                    psql.SQL("{} = EXCLUDED.{}").format(psql.Identifier(c), psql.Identifier(c))
+                                    for c in update_cols
+                                ),
+                            )
+                        else:
+                            stmt = psql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT DO NOTHING").format(
+                                psql.Identifier(table_name),
+                                psql.SQL(", ").join(psql.Identifier(c) for c in cols),
+                                psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
+                            )
+                        cursor.execute(stmt, params)
+                    if pk_col == "id" and rows:
                         cursor.execute(
                             psql.SQL(
                                 "SELECT setval(pg_get_serial_sequence({tbl}, 'id'), COALESCE((SELECT MAX(id) FROM {ident}), 1), true)"
                             ).format(tbl=psql.Literal(table_name), ident=psql.Identifier(table_name))
                         )
-                    except Exception:
-                        pass
 
     try:
         from app.services.asterisk import sync_asterisk_config

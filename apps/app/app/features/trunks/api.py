@@ -32,7 +32,7 @@ def post_trunk(
         ) from exc
 
     sync_asterisk_config(connection)
-    return trunk
+    return {**trunk, "password": "••••••••" if trunk.get("password") else None}
 
 
 @router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT)

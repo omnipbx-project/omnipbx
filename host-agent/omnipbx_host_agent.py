@@ -8,6 +8,8 @@ from <runtime_dir>/host_network_request.json with 60s auto-rollback support.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -40,11 +42,78 @@ def _run(cmd: list[str], timeout: int = 15) -> tuple[int, str, str]:
         return 1, "", str(exc)
 
 
+ALLOWED_ACTIONS = {"set_network", "sync_firewall", "check_ports"}
+MAX_REQUEST_BYTES = 65536
+IFACE_RE = re.compile(r"^[A-Za-z0-9_.\- ]{1,64}$")
+PORT_RANGE_RE = re.compile(r"^\d{1,5}(?::\d{1,5})?$")
+
+
 def _atomic_write(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
     tmp.replace(path)
+
+
+def _verify_request_signature(req: dict[str, Any], secret: str) -> bool:
+    if not secret:
+        return True
+    sig = str(req.get("signature") or "").strip()
+    if not sig:
+        return False
+    payload = {k: v for k, v in req.items() if k != "signature"}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    expected = hmac.new(secret.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
+def _validate_request(req: dict[str, Any]) -> tuple[bool, str]:
+    action = str(req.get("action") or "").strip()
+    if action not in ALLOWED_ACTIONS:
+        return False, f"Disallowed action: {action or '<empty>'}"
+    if action == "set_network":
+        iface = str(req.get("interface") or "").strip()
+        if not iface or not IFACE_RE.match(iface):
+            return False, "Invalid interface name."
+        mode = str(req.get("mode") or "dhcp").strip().lower()
+        if mode not in {"dhcp", "static"}:
+            return False, "Invalid network mode."
+        if mode == "static":
+            try:
+                ipaddress.IPv4Address(str(req.get("ip_address") or "").strip())
+            except ValueError:
+                return False, "Invalid IPv4 address."
+            prefix = int(req.get("prefix_len") or 24)
+            if not (1 <= prefix <= 32):
+                return False, "Invalid prefix length."
+            gw = str(req.get("gateway") or "").strip()
+            if gw:
+                try:
+                    ipaddress.IPv4Address(gw)
+                except ValueError:
+                    return False, "Invalid gateway IPv4 address."
+            for dns in (req.get("dns_servers") or []):
+                try:
+                    ipaddress.IPv4Address(str(dns).strip())
+                except ValueError:
+                    return False, f"Invalid DNS server: {dns}"
+    elif action == "sync_firewall":
+        for port_val in (req.get("tcp_ports") or []):
+            if not (1 <= int(port_val) <= 65535):
+                return False, f"Invalid TCP port: {port_val}"
+        for port_val in (req.get("udp_ports") or []):
+            if not PORT_RANGE_RE.match(str(port_val).strip()):
+                return False, f"Invalid UDP port/range: {port_val}"
+        for ip in (req.get("blocked_ips") or []):
+            try:
+                ipaddress.ip_network(str(ip).strip(), strict=False)
+            except ValueError:
+                return False, f"Invalid blocked IP/CIDR: {ip}"
+    return True, ""
 
 
 def _prefix_to_netmask(prefix: int) -> str:
@@ -451,7 +520,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="OmniPBX Cross-Platform Host Network Agent")
     parser.add_argument("--runtime-dir", default="/home/sabbir/Desktop/omnipbx/deploy/runtime")
     parser.add_argument("--interval", type=int, default=5)
+    parser.add_argument("--auth-secret", default=os.environ.get("OMNIPBX_HOST_AGENT_SECRET", ""))
     args = parser.parse_args()
+    auth_secret = (args.auth_secret or "").strip()
 
     runtime_dir = Path(args.runtime_dir)
     state_file = runtime_dir / "host_network.json"
@@ -460,6 +531,7 @@ def main() -> None:
     confirm_file = runtime_dir / "host_network_confirm.json"
 
     pending_rollback: dict[str, Any] | None = None
+    pending_fw_rollback: dict[str, Any] | None = None
     rollback_lock = threading.Lock()
 
     def _schedule_rollback(previous: dict[str, Any], timeout_sec: int) -> None:
@@ -477,6 +549,21 @@ def main() -> None:
                     pending_rollback.clear()
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _schedule_fw_rollback(previous_fw: dict[str, Any], timeout_sec: int) -> None:
+        def _worker() -> None:
+            time.sleep(timeout_sec)
+            with rollback_lock:
+                if pending_fw_rollback and not confirm_file.exists():
+                    sync_firewall(previous_fw)
+                    _atomic_write(res_file, {
+                        "ok": False,
+                        "rolled_back": True,
+                        "message": "Firewall change was not confirmed in time and was rolled back.",
+                        "timestamp": int(time.time()),
+                    })
+                    pending_fw_rollback.clear()
+        threading.Thread(target=_worker, daemon=True).start()
+
     while True:
         try:
             snapshot = collect_host_network()
@@ -485,11 +572,31 @@ def main() -> None:
             if confirm_file.exists():
                 with rollback_lock:
                     pending_rollback = None
+                    pending_fw_rollback = None
                 confirm_file.unlink(missing_ok=True)
 
             if req_file.exists():
-                req = json.loads(req_file.read_text(encoding="utf-8"))
+                raw_bytes = req_file.read_bytes()
                 req_file.unlink(missing_ok=True)
+                if len(raw_bytes) > MAX_REQUEST_BYTES:
+                    _atomic_write(res_file, {"ok": False, "message": "Request payload too large.", "timestamp": int(time.time())})
+                    time.sleep(args.interval)
+                    continue
+                req = json.loads(raw_bytes.decode("utf-8"))
+                if not isinstance(req, dict):
+                    _atomic_write(res_file, {"ok": False, "message": "Request payload must be a JSON object.", "timestamp": int(time.time())})
+                    time.sleep(args.interval)
+                    continue
+                if not _verify_request_signature(req, auth_secret):
+                    _atomic_write(res_file, {"ok": False, "message": "Invalid or missing request signature.", "timestamp": int(time.time())})
+                    time.sleep(args.interval)
+                    continue
+                valid, err_msg = _validate_request(req)
+                if not valid:
+                    _atomic_write(res_file, {"ok": False, "message": err_msg, "timestamp": int(time.time())})
+                    time.sleep(args.interval)
+                    continue
+
                 action = req.get("action", "")
                 if action == "set_network":
                     previous = {
@@ -501,15 +608,24 @@ def main() -> None:
                         "dns_servers": snapshot.get("dns_servers"),
                     }
                     ok, msg = apply_network(req)
-                    if ok and int(req.get("confirm_timeout") or 60) > 0:
+                    timeout_sec = int(req.get("confirm_timeout") or 60)
+                    if ok and timeout_sec > 0:
                         confirm_file.unlink(missing_ok=True)
                         with rollback_lock:
                             pending_rollback = previous
-                        _schedule_rollback(previous, int(req.get("confirm_timeout") or 60))
+                        _schedule_rollback(previous, timeout_sec)
                     _atomic_write(res_file, {"ok": ok, "action": action, "message": msg, "timestamp": int(time.time())})
                     _atomic_write(state_file, collect_host_network())
                 elif action == "sync_firewall":
+                    prev_enabled = bool((snapshot.get("firewall") or {}).get("enabled", False))
                     ok, msg = sync_firewall(req)
+                    timeout_sec = int(req.get("confirm_timeout") or 60)
+                    if ok and not bool(req.get("enable", True)) and prev_enabled and timeout_sec > 0:
+                        confirm_file.unlink(missing_ok=True)
+                        prev_fw = {"enable": True}
+                        with rollback_lock:
+                            pending_fw_rollback = prev_fw
+                        _schedule_fw_rollback(prev_fw, timeout_sec)
                     _atomic_write(res_file, {"ok": ok, "action": action, "message": msg, "timestamp": int(time.time())})
                     _atomic_write(state_file, collect_host_network())
                 elif action == "check_ports":

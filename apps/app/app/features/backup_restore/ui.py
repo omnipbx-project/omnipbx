@@ -71,8 +71,8 @@ def create_backup_from_ui(
 @router.get("/backup-restore/download/{file_name}")
 def download_backup(file_name: str, request: Request) -> FileResponse:
     current_user = getattr(request.state, "current_user", None) or {}
-    if current_user.get("role") not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Only owners and admins can download backups.")
+    if not current_user or not role_can_manage_admins(current_user.get("role")):
+        raise HTTPException(status_code=403, detail="Only owner admins can download backups.")
     backup_dir = get_backup_dir()
     safe_name = Path(file_name).name
     path = backup_dir / safe_name

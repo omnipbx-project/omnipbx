@@ -32,7 +32,7 @@ def post_extension(
         ) from exc
 
     sync_asterisk_config(connection)
-    return extension
+    return {**extension, "secret": "••••••••"}
 
 
 @router.delete("/{extension}", status_code=status.HTTP_204_NO_CONTENT)
