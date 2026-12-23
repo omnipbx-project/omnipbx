@@ -20,9 +20,13 @@ BACKUP_TABLES = (
     ("trunks", "id"),
     ("queues_custom", "id"),
     ("queue_members_custom", None),
+    ("ring_groups", "id"),
+    ("ring_group_members", None),
     ("ivr_menus", "id"),
     ("ivr_options", "id"),
     ("inbound_routes", "id"),
+    ("working_hours", "id"),
+    ("softphone_settings", None),
     ("voicemail_mailboxes", "id"),
     ("call_routing_rules", "id"),
 )
@@ -196,19 +200,39 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
         tables_data = backup_payload.get("tables") or {}
         if isinstance(tables_data, dict):
             from psycopg import sql as psql
+            from psycopg.types.json import Jsonb
 
-            for table_name, _ in BACKUP_TABLES:
+            for table_name, pk_col in BACKUP_TABLES:
                 rows = tables_data.get(table_name) or []
                 for row in rows:
                     if not isinstance(row, dict) or not row:
                         continue
                     cols = list(row.keys())
+                    params = {
+                        c: (Jsonb(v) if isinstance(v, (dict, list)) else v)
+                        for c, v in row.items()
+                    }
                     stmt = psql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT DO NOTHING").format(
                         psql.Identifier(table_name),
                         psql.SQL(", ").join(psql.Identifier(c) for c in cols),
                         psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
                     )
-                    cursor.execute(stmt, row)
+                    cursor.execute(stmt, params)
+                if pk_col == "id" and rows:
+                    try:
+                        cursor.execute(
+                            psql.SQL(
+                                "SELECT setval(pg_get_serial_sequence({tbl}, 'id'), COALESCE((SELECT MAX(id) FROM {ident}), 1), true)"
+                            ).format(tbl=psql.Literal(table_name), ident=psql.Identifier(table_name))
+                        )
+                    except Exception:
+                        pass
+
+    try:
+        from app.services.asterisk import sync_asterisk_config
+        sync_asterisk_config(connection, reload_config=True)
+    except Exception:
+        pass
 
 
 def load_backup_payload(file_path: Path) -> dict:

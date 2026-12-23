@@ -348,16 +348,18 @@ def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: i
     if not log_path.exists():
         return {"scanned": False, "banned": []}
 
-    pattern = re.compile(r"(?:Failed to authenticate|No matching endpoint found).*?(\d+\.\d+\.\d+\.\d+)")
+    ip_pattern = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
     counts: Counter[str] = Counter()
     try:
         lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-2000:]
         for line in lines:
-            m = pattern.search(line)
-            if m:
-                ip = _clean_ip(m.group(1))
+            if "Failed to authenticate" not in line and "No matching endpoint found" not in line:
+                continue
+            for raw_ip in ip_pattern.findall(line):
+                ip = _clean_ip(raw_ip)
                 if ip and not _is_local_ip(ip) and not _matches_rule(connection, "ip_whitelist", ip):
                     counts[ip] += 1
+                    break
     except Exception:
         return {"scanned": False, "banned": []}
 

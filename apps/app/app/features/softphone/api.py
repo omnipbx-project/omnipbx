@@ -37,6 +37,12 @@ def get_softphone_bootstrap_api(
     request: Request,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
+    current_user = getattr(request.state, "current_user", None) or {}
+    if current_user.get("role") == "read_only":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Read-only accounts cannot access SIP credentials.",
+        )
     return {
         "status": "ok",
         "config": build_softphone_bootstrap(

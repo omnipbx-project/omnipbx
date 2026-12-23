@@ -21,31 +21,36 @@ _worker_started = False
 
 
 def run_retention_and_alerts_once(connection: psycopg.Connection) -> dict[str, object]:
+    enabled = os.environ.get("OMNIPBX_RETENTION_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
     rec_days = max(7, int(os.environ.get("OMNIPBX_RECORDING_RETENTION_DAYS", "90") or "90"))
     cdr_days = max(30, int(os.environ.get("OMNIPBX_CDR_RETENTION_DAYS", "180") or "180"))
     audit_days = max(30, int(os.environ.get("OMNIPBX_AUDIT_RETENTION_DAYS", "90") or "90"))
     disk_warn_pct = max(50, min(98, int(os.environ.get("OMNIPBX_DISK_ALERT_PERCENT", "85") or "85")))
 
-    deleted_recordings = _prune_old_recordings(rec_days)
+    deleted_recordings = 0
     deleted_cdr = 0
     deleted_audit = 0
-    with connection.cursor() as cursor:
-        try:
-            cursor.execute(
-                "DELETE FROM cdr_raw WHERE calldate < NOW() - make_interval(days => %s)",
-                (cdr_days,),
-            )
-            deleted_cdr = cursor.rowcount
-        except Exception:
-            pass
-        try:
-            cursor.execute(
-                "DELETE FROM erp_audit_logs WHERE created_at < NOW() - make_interval(days => %s)",
-                (audit_days,),
-            )
-            deleted_audit = cursor.rowcount
-        except Exception:
-            pass
+    if enabled:
+        deleted_recordings = _prune_old_recordings(rec_days)
+        with connection.cursor() as cursor:
+            try:
+                cursor.execute(
+                    "DELETE FROM cdr_raw WHERE calldate < NOW() - make_interval(days => %s)",
+                    (cdr_days,),
+                )
+                deleted_cdr = cursor.rowcount
+            except Exception:
+                pass
+            try:
+                cursor.execute(
+                    "DELETE FROM erp_audit_logs WHERE created_at < NOW() - make_interval(days => %s)",
+                    (audit_days,),
+                )
+                deleted_audit = cursor.rowcount
+            except Exception:
+                pass
+
+    _rotate_asterisk_logs()
 
     disk_pct = _disk_usage_percent("/")
     alert_sent = False
@@ -55,12 +60,21 @@ def run_retention_and_alerts_once(connection: psycopg.Connection) -> dict[str, o
         alert_sent = _send_webhook_alert("disk_high", msg, {"disk_percent": round(disk_pct, 1)})
 
     return {
+        "retention_enabled": enabled,
         "deleted_recordings": deleted_recordings,
         "deleted_cdr": deleted_cdr,
         "deleted_audit": deleted_audit,
         "disk_percent": round(disk_pct, 1),
         "alert_sent": alert_sent,
     }
+
+
+def _rotate_asterisk_logs() -> None:
+    import subprocess
+    try:
+        subprocess.run(["asterisk", "-rx", "logger rotate"], capture_output=True, timeout=5, check=False)
+    except Exception:
+        pass
 
 
 def _prune_old_recordings(retention_days: int) -> int:

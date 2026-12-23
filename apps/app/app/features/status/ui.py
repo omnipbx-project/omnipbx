@@ -16,6 +16,7 @@ from app.core.settings import get_settings
 from app.features.status.service import collect_status_snapshot
 from app.services.asterisk import sync_asterisk_config
 from app.services.auth import AUTH_COOKIE_NAME, resolve_session
+from app.services.security import request_security_decision
 from app.services.setup import custom_certificate_ready, refresh_caddy_config, save_custom_certificate_files, save_ssl_settings
 from app.services.system_tools import (
     build_advanced_snapshot,
@@ -82,6 +83,10 @@ async def terminal_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=1008, reason="Forbidden origin")
         return
     with psycopg.connect(get_settings().db_dsn, autocommit=True) as conn:
+        sec = request_security_decision(conn, websocket)
+        if not sec.allowed:
+            await websocket.close(code=1008, reason="IP blocked")
+            return
         user = resolve_session(conn, websocket.cookies.get(AUTH_COOKIE_NAME))
     if not user or user.get("role") not in {"owner", "admin"}:
         await websocket.close(code=1008, reason="Unauthorized")
