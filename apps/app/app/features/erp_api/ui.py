@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 import psycopg
 
 from app.core.db import get_connection
@@ -55,6 +56,87 @@ def _format_local_time(value: object, tz_name: str) -> str:
     return str(value)
 
 
+def _base_url(request: Request) -> str:
+    forwarded_proto = request.headers.get("x-forwarded-proto", "")
+    scheme = forwarded_proto.split(",")[0].strip() if forwarded_proto else request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{scheme}://{host}".rstrip("/")
+
+
+def _build_erp_openapi(request: Request) -> tuple[dict, list[dict]]:
+    full_spec = request.app.openapi()
+    erp_paths = {
+        path: methods
+        for path, methods in (full_spec.get("paths") or {}).items()
+        if path.startswith("/api/v1/erp/")
+    }
+    raw_schemas = ((full_spec.get("components") or {}).get("schemas")) or {}
+    needed: set[str] = set()
+    queue_text = json.dumps(erp_paths)
+    # Collect referenced component schemas transitively.
+    import re
+    ref_re = re.compile(r"#/components/schemas/([^\"'\\]+)")
+    pending = set(ref_re.findall(queue_text))
+    while pending:
+        name = pending.pop()
+        if name in needed or name not in raw_schemas:
+            continue
+        needed.add(name)
+        for dep in ref_re.findall(json.dumps(raw_schemas[name])):
+            if dep not in needed:
+                pending.add(dep)
+
+    base = _base_url(request)
+    filtered_spec = {
+        "openapi": full_spec.get("openapi", "3.1.0"),
+        "info": {
+            "title": "OmniPBX CRM / ERP API",
+            "version": (full_spec.get("info") or {}).get("version", "0.1.9"),
+            "description": "Live OpenAPI schema generated automatically from the running OmniPBX server. All endpoints require header X-API-Key.",
+        },
+        "servers": [{"url": base}],
+        "paths": erp_paths,
+        "components": {
+            "securitySchemes": {
+                "ApiKeyAuth": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-API-Key",
+                }
+            },
+            "schemas": {k: raw_schemas[k] for k in sorted(needed)},
+        },
+        "security": [{"ApiKeyAuth": []}],
+    }
+
+    endpoints: list[dict] = []
+    for path in sorted(erp_paths.keys()):
+        for method, meta in erp_paths[path].items():
+            if method.lower() not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            params = [
+                f"{p.get('name')} ({p.get('in')})"
+                for p in (meta.get("parameters") or [])
+                if p.get("name") and str(p.get("name")).lower() not in {"x-api-key", "x-api-username", "if-none-match"}
+            ]
+            endpoints.append({
+                "method": method.upper(),
+                "path": path,
+                "summary": meta.get("summary") or meta.get("description") or "",
+                "params": ", ".join(params) or "—",
+            })
+    return filtered_spec, endpoints
+
+
+@router.get("/erp-integration/openapi.json")
+def erp_openapi_json(request: Request) -> JSONResponse:
+    spec, _ = _build_erp_openapi(request)
+    return JSONResponse(
+        content=spec,
+        headers={"Content-Disposition": 'attachment; filename="omnipbx-erp-openapi.json"'},
+    )
+
+
 @router.get("/erp-integration", response_class=HTMLResponse)
 def erp_integration_page(
     request: Request,
@@ -67,10 +149,8 @@ def erp_integration_page(
     audit_logs = list_erp_audit_logs(connection, limit=25)
     for log in audit_logs:
         log["created_at_display"] = _format_local_time(log.get("created_at"), tz_name)
-    forwarded_proto = request.headers.get("x-forwarded-proto", "")
-    scheme = forwarded_proto.split(",")[0].strip() if forwarded_proto else request.url.scheme
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
-    base_url = f"{scheme}://{host}".rstrip("/")
+    base_url = _base_url(request)
+    erp_spec, erp_endpoints = _build_erp_openapi(request)
     return render_template(
         request,
         "erp_api/index.html",
@@ -82,6 +162,8 @@ def erp_integration_page(
         max_clients=MAX_ERP_CLIENTS,
         groups=list_groups(connection),
         base_url=base_url,
+        erp_endpoints=erp_endpoints,
+        erp_openapi_json=json.dumps(erp_spec, indent=2),
         audit_logs=audit_logs,
         result=request.query_params.get("result", ""),
         detail=request.query_params.get("detail", ""),

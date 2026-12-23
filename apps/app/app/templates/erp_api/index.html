@@ -286,25 +286,34 @@
       </summary>
       <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(148,163,184,0.16);">
         <p style="margin:0 0 12px; opacity:.82; font-size:13px;">
-          Every request requires header <code>X-API-Key: &lt;KEY&gt;</code> (optional: <code>X-API-Username: &lt;USERNAME&gt;</code>).
+          Every request requires header <code>X-API-Key: &lt;KEY&gt;</code> (optional: <code>X-API-Username: &lt;USERNAME&gt;</code>). List &amp; JSON below are generated dynamically from the live server.
         </p>
         <div style="overflow-x:auto;">
           <table class="table">
-            <thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead>
+            <thead><tr><th>Method</th><th>Endpoint</th><th>Params</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/health</code></td><td>Verify API key &amp; client info</td></tr>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/calls/active</code></td><td>Live active calls (cached snapshot, ETag/304)</td></tr>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/extensions/status</code></td><td>Live extension status (cached snapshot, ETag/304)</td></tr>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/calls/missed</code></td><td>Zero-missed-call list (cursor pagination, ETag/304)</td></tr>
-              <tr><td><code>POST</code></td><td><code>{{ base_url }}/api/v1/erp/calls/missed/{id}/claim</code></td><td>Claim missed call (<code>in_progress</code>)</td></tr>
-              <tr><td><code>POST</code></td><td><code>{{ base_url }}/api/v1/erp/calls/missed/{id}/resolve</code></td><td>Resolve / dismiss / reopen missed call</td></tr>
-              <tr><td><code>POST</code></td><td><code>{{ base_url }}/api/v1/erp/calls/missed/bulk-resolve</code></td><td>Bulk resolve up to 50 missed calls</td></tr>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/cdr</code></td><td>CDR call logs &amp; recording info (cursor pagination)</td></tr>
-              <tr><td><code>GET</code></td><td><code>{{ base_url }}/api/v1/erp/recordings/{id}/signed-url</code></td><td>5-min signed stream &amp; download URLs (HTTP Range)</td></tr>
-              <tr><td><code>POST</code></td><td><code>{{ base_url }}/api/v1/erp/calls/spy</code></td><td>ChanSpy: <code>listen</code>, <code>whisper</code>, <code>barge</code></td></tr>
+              {% for ep in erp_endpoints %}
+              <tr>
+                <td><code>{{ ep.method }}</code></td>
+                <td><code>{{ base_url }}{{ ep.path }}</code></td>
+                <td style="font-size:12px; opacity:.82;"><code>{{ ep.params }}</code></td>
+                <td>{{ ep.summary }}</td>
+              </tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
+
+        <details style="margin-top:16px; border:1px solid rgba(148,163,184,0.18); border-radius:8px; padding:10px 14px; background:rgba(15,23,42,0.35);">
+          <summary style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:600; font-size:13.5px;">
+            <span>Live OpenAPI JSON Format (Dynamic — Auto-updates on API changes)</span>
+            <span style="display:flex; gap:8px;">
+              <button type="button" class="btn" style="padding:4px 10px; font-size:12px;" onclick="event.preventDefault(); event.stopPropagation(); copyText('erp-openapi-json', this);">Copy JSON</button>
+              <a class="btn" style="padding:4px 10px; font-size:12px; text-decoration:none;" href="/erp-integration/openapi.json" onclick="event.stopPropagation();">Download JSON</a>
+            </span>
+          </summary>
+          <pre id="erp-openapi-json" style="margin:12px 0 0; max-height:420px; overflow:auto; padding:12px; border-radius:6px; background:rgba(2,6,23,0.72); font-size:12px; line-height:1.45; white-space:pre;">{{ erp_openapi_json }}</pre>
+        </details>
       </div>
     </details>
   </section>
