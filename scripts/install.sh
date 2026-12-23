@@ -624,7 +624,7 @@ ports = [
     {"label": "Public HTTP", "proto": "tcp", "requested": 80, "selected": int("${PUBLIC_HTTP_PORT}"), "status": "free" if 80 == int("${PUBLIC_HTTP_PORT}") else "conflicted"},
     {"label": "Public HTTPS", "proto": "tcp", "requested": 443, "selected": int("${PUBLIC_HTTPS_PORT}"), "status": "free" if 443 == int("${PUBLIC_HTTPS_PORT}") else "conflicted"},
     {"label": "SIP", "proto": "udp", "requested": 5060, "selected": int("${SIP_PORT}"), "status": "free" if 5060 == int("${SIP_PORT}") else "conflicted"},
-    {"label": "RTP", "proto": "udp", "requested": "10000-10100", "selected": "${RTP_START}-${RTP_END}", "status": "free" if "${RTP_START}-${RTP_END}" == "10000-10100" else "conflicted"},
+    {"label": "RTP", "proto": "udp", "requested": "10000-10500", "selected": "${RTP_START}-${RTP_END}", "status": "free" if "${RTP_START}-${RTP_END}" == "10000-10500" else "conflicted"},
     {"label": "TURN", "proto": "tcp/udp", "requested": 3478, "selected": int("${TURN_PORT}"), "status": "free" if 3478 == int("${TURN_PORT}") else "conflicted"},
     {"label": "TURN relay", "proto": "udp", "requested": "49160-49200", "selected": "${TURN_MIN_PORT}-${TURN_MAX_PORT}", "status": "free" if "${TURN_MIN_PORT}-${TURN_MAX_PORT}" == "49160-49200" else "conflicted"},
 ]
@@ -808,7 +808,7 @@ choose_ports() {
   PUBLIC_HTTPS_PORT="$(find_free_port tcp 443)" || fail "Could not find a free public HTTPS port."
   SIP_PORT="$(find_free_port udp 5060)" || fail "Could not find a free SIP port."
   local rtp_range
-  rtp_range="$(find_free_udp_range 10000 101)" || fail "Could not find a free RTP range."
+  rtp_range="$(find_free_udp_range 10000 501)" || fail "Could not find a free RTP range."
   RTP_START="${rtp_range%%:*}"
   RTP_END="${rtp_range##*:}"
 }

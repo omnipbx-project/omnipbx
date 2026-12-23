@@ -255,11 +255,11 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
                             ).format(tbl=psql.Literal(table_name), ident=psql.Identifier(table_name))
                         )
 
+    from app.services.asterisk import sync_asterisk_config
     try:
-        from app.services.asterisk import sync_asterisk_config
         sync_asterisk_config(connection, reload_config=True)
-    except Exception:
-        pass
+    except Exception as exc:
+        raise RuntimeError(f"Database restored, but Asterisk config sync failed: {exc}") from exc
 
 
 def load_backup_payload(file_path: Path) -> dict:
