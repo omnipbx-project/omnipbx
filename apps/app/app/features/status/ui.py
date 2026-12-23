@@ -8,7 +8,7 @@ import termios
 from urllib.parse import urlencode, urlparse
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 import psycopg
 
 from app.core.db import get_connection
