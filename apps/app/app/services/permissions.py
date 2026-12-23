@@ -77,6 +77,9 @@ NAV_FEATURES = {
     "/call-quality": "reports:view",
     "/status": "status:view",
     "/erp-integration": "crm_integration:view",
+    "/softphone": "softphone:configure",
+    "/admin-accounts": "admin_accounts:view",
+    "/backup-restore": "backup_restore:view",
 }
 
 
@@ -281,7 +284,7 @@ def required_feature(method: str, path: str) -> str | None:
         return "call_records:download" if "download" in path else "call_records:view"
     if path.startswith("/voicemail/messages"):
         return "voicemail:delete" if write else "voicemail:view"
-    if path.startswith("/api/welcome-messages") or path.startswith("/welcome-messages"):
+    if path.startswith("/api/welcome-messages") or path.startswith(("/welcome-messages", "/welcome-greeting")):
         return "voicemail:manage" if write else "voicemail:view"
     if path.startswith("/reports/export"):
         return "reports:export"

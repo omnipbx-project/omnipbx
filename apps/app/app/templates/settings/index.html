@@ -3,7 +3,7 @@
 {% block content %}
 <section class="settings-page">
   {% if result %}
-  <div class="notice {{ result }}">
+  <div class="notice notice-{{ result }}">
     <strong>{{ result|capitalize }}</strong>
     <span>{{ detail }}</span>
   </div>
@@ -29,25 +29,9 @@
       <strong>PBX Setup Details</strong>
       <span>Fix company, timezone, PBX address, SIP, RTP, and access settings.</span>
     </button>
-    <a class="settings-tile panel" href="/admin-accounts">
-      <strong>Admin Accounts & Email</strong>
-      <span>Owners, admins, password reset, and SMTP settings.</span>
-    </a>
-    <a class="settings-tile panel" href="/backup-restore">
-      <strong>Backup & Restore</strong>
-      <span>{{ backups|length }} backup snapshots available.</span>
-    </a>
     <a class="settings-tile panel" href="/status">
       <strong>Security Rules</strong>
       <span>Number blocklist, IP whitelist, and IP blocklist.</span>
-    </a>
-    <a class="settings-tile panel" href="/call-records">
-      <strong>Call Recording</strong>
-      <span>View recordings. Per-user recording is managed from Users.</span>
-    </a>
-    <a class="settings-tile panel" href="/reports?section=system">
-      <strong>System Report</strong>
-      <span>Storage, CDR/CEL, voicemail, backups, and health.</span>
     </a>
   </div>
 

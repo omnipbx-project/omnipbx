@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+{% if result %}<div class="notice notice-{{ result }}"><span>{{ detail }}</span></div>{% endif %}
+<section class="voicemail-page">
+  <div class="panel voicemail-setup">
+    <h3>Add a greeting</h3>
+    <form method="post" action="/welcome-greeting/save" enctype="multipart/form-data" class="voicemail-form">
+      <label><span>Phone line (inbound route)</span>
+        <select name="inbound_route_name" required>
+          <option value="">Choose a route</option>
+          {% for route in routes %}<option value="{{ route.name }}">{{ route.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label><span>Audio file (.wav)</span><input type="file" name="audio_file" accept=".wav" required></label>
+      <button type="submit">Save</button>
+    </form>
+  </div>
+  <div class="panel">
+    <h3>Saved greetings</h3>
+    <div class="voicemail-rule-list">
+      {% for g in greetings %}
+      <article class="voicemail-rule">
+        <div><strong>{{ g.inbound_route_name }}</strong><span>{{ g.sound_name }}</span></div>
+        <form method="post" action="/welcome-greeting/{{ g.name }}/delete" onsubmit="return confirm('Delete this greeting?');">
+          <button type="submit" class="danger">Delete</button>
+        </form>
+      </article>
+      {% else %}<p>No greeting yet. Add one above.</p>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

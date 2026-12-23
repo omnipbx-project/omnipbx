@@ -3,7 +3,7 @@
 <section class="routing-detail">
   <article class="panel routing-detail-card">
     <div class="routing-detail-heading">
-      <a class="button-link secondary" href="/call-routing/{{ section.slug }}">Back to {{ section.title }}</a>
+      <span></span>
       <div style="display:flex;gap:10px;align-items:center;"><span class="routing-status {% if item.status == 'Ready' %}ready{% elif item.status == 'Basic setup' %}basic{% elif 'saved' in item.status %}saved{% else %}planned{% endif %}">{{ item.status }}</span>{% if fields %}<button type="button" class="primary users-primary-action" id="open-routing-modal">+ Add {{ item.title }}</button>{% endif %}</div>
     </div>
     <div class="routing-detail-copy">
@@ -114,9 +114,9 @@
         Enabled
       </label>
       <div class="button-row">
-        <button type="submit">{{ "Update Rule" if edit_rule else "Save Rule" }}</button>
+        <button type="submit">Save</button>
         {% if edit_rule %}
-        <a class="button-link secondary" href="/call-routing/{{ section.slug }}/{{ item.slug }}">Cancel Edit</a>
+        <a class="button-link secondary" href="/call-routing/{{ section.slug }}/{{ item.slug }}">Cancel</a>
         {% endif %}
       </div>
     </form>

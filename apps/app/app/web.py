@@ -9,28 +9,58 @@ from app.services.updates import get_update_banner
 templates = Jinja2Templates(directory="app/templates")
 
 NAV_SECTIONS = [
-    {
-        "title": "Main",
-        "items": [
-            {"href": "/dashboard", "label": "Dashboard", "icon": "▦"},
-            {"href": "/live-overview", "label": "Live Overview", "icon": "◉"},
-            {"href": "/extensions", "label": "Users", "icon": "◫"},
-            {"href": "/trunks", "label": "Trunks", "icon": "⌁"},
-            {"href": "/call-routing", "label": "Call Routing", "icon": "↗"},
-            {"href": "/call-routing/auto-dialer/leads", "label": "Leads", "icon": "☷"},
-            {"href": "/call-logs", "label": "Call Log", "icon": "☏"},
-            {"href": "/callbacks", "label": "Follow Up", "icon": "◎"},
-            {"href": "/call-records", "label": "Call Records", "icon": "◌"},
-            {"href": "/welcome-messages", "label": "Voicemail", "icon": "✉"},
-            {"href": "/reports", "label": "Reports", "icon": "▣"},
-            {"href": "/settings", "label": "Settings", "icon": "⚙"},
-            {"href": "/network", "label": "Network", "icon": "⇄"},
-            {"href": "/call-quality", "label": "Call Quality", "icon": "◈"},
-            {"href": "/status", "label": "Advanced", "icon": "◇"},
-            {"href": "/erp-integration", "label": "CRM / ERP API", "icon": "⇄"},
-        ],
-    },
+    {"title": "Home", "items": [
+        {"href": "/dashboard", "label": "Dashboard", "icon": "▦"},
+        {"href": "/live-overview", "label": "Live Overview", "icon": "◉"},
+    ]},
+    {"title": "Calls", "items": [
+        {"href": "/call-logs", "label": "Call Log", "icon": "☏"},
+        {"href": "/callbacks", "label": "Follow Up", "icon": "◎"},
+        {"href": "/call-records", "label": "Call Records", "icon": "◌"},
+        {"href": "/call-routing/auto-dialer/leads", "label": "Leads", "icon": "☷"},
+    ]},
+    {"title": "Phone setup", "items": [
+        {"href": "/call-routing", "label": "Call Routing", "icon": "↗"},
+        {"href": "/extensions", "label": "Users", "icon": "◫"},
+        {"href": "/trunks", "label": "Trunks", "icon": "⌁"},
+        {"href": "/welcome-messages", "label": "Voicemail", "icon": "✉"},
+        {"href": "/softphone", "label": "Softphone", "icon": "☎"},
+    ]},
+    {"title": "Reports", "items": [
+        {"href": "/reports", "label": "Reports", "icon": "▣"},
+        {"href": "/call-quality", "label": "Call Quality", "icon": "◈"},
+    ]},
+    {"title": "System", "items": [
+        {"href": "/settings", "label": "Settings", "icon": "⚙"},
+        {"href": "/network", "label": "Network", "icon": "⇄"},
+        {"href": "/admin-accounts", "label": "Admin Accounts", "icon": "♙"},
+        {"href": "/backup-restore", "label": "Backup & Restore", "icon": "⟲"},
+        {"href": "/erp-integration", "label": "CRM / ERP API", "icon": "⇄"},
+        {"href": "/status", "label": "Advanced", "icon": "◇"},
+    ]},
 ]
+
+_ROUTING = ("Call Routing", "/call-routing")
+_INCOMING = ("Incoming Calls", "/call-routing/incoming-calls")
+_SECTIONS = {"incoming-calls": "Incoming Calls", "outgoing-calls": "Outgoing Calls", "internal-calls": "Internal Calls"}
+_INCOMING_PAGES = ("/inbound-routes", "/welcome-greeting", "/working-hours", "/ivrs", "/queues")
+
+
+def back_link(path: str):
+    """One place that decides where the Back button goes: always the parent page."""
+    path = path.rstrip("/")
+    if path in _INCOMING_PAGES or path == "/welcome-messages":
+        return _INCOMING
+    if path.startswith("/call-routing/auto-dialer/campaigns/"):
+        return ("Campaigns", "/call-routing/auto-dialer/campaigns")
+    if path.startswith("/call-routing/auto-dialer/"):
+        return _ROUTING
+    parts = path.strip("/").split("/")
+    if parts[0] != "call-routing" or len(parts) < 2:
+        return None
+    if len(parts) == 2 or parts[1] not in _SECTIONS:
+        return _ROUTING
+    return (_SECTIONS[parts[1]], f"/call-routing/{parts[1]}")
 
 
 def render_template(
@@ -128,7 +158,8 @@ def render_template(
         "app_version": settings.app_version,
         "page_title": page_title,
         "page_description": page_description,
-        "active_nav": active_nav,
+        "active_nav": "/call-routing" if active_nav in _INCOMING_PAGES else active_nav,
+        "back_link": back_link(request.url.path),
         "nav_sections": filter_navigation(NAV_SECTIONS, user_features) if current_user and current_user.get("role") == "user" else NAV_SECTIONS,
         "show_shell": show_shell,
         "current_user": current_user,

@@ -123,31 +123,15 @@
     font-weight: 600;
   }
 </style>
-<div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
-  <a href="/call-routing" class="button-link secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to Call Routing</a>
-</div>
 {% if result %}
-<div class="notice {{ result }}">
+<div class="notice notice-{{ result }}">
   <strong>{{ result|capitalize }}</strong>
   <span>{{ detail }}</span>
 </div>
 {% endif %}
 
 <section class="page-grid">
-  <div class="panel">
-    <div class="section-header">
-      <div class="section-copy">
-        <h3>Inbound routing</h3>
-        <p>Map DIDs and trunk traffic into extensions, queues, ring groups, IVRs, or failover trunks without mixing that logic into other pages.</p>
-      </div>
-    </div>
-    <div class="metric-grid">
-      {{ stat_card("Routes", routes|length, "Inbound route definitions in OmniPBX") }}
-      {{ stat_card("Enabled", routes|selectattr("enabled")|list|length, "Currently active routing rules", "success") }}
-      {{ stat_card("Trunks", trunks|length, "Inbound sources available to match") }}
-      {{ stat_card("Destinations", extensions|length + queues|length + ring_groups|length + ivrs|length, "Known local route targets", "warning") }}
-    </div>
-  </div>
+  
 
   <div class="users-page-toolbar" style="margin-bottom:4px;">
     <div></div>
@@ -263,41 +247,16 @@
           Enabled
         </label>
         <div class="button-row">
-          <button type="submit">{{ "Update inbound route" if edit_route else "Create inbound route" }}</button>
+          <button type="submit">Save</button>
           {% if edit_route %}
-          <a class="button-link secondary" href="/inbound-routes">Cancel edit</a>
+          <a class="button-link secondary" href="/inbound-routes">Cancel</a>
           {% endif %}
         </div>
       </form>
       <button type="button" class="secondary close-action-panel" id="close-inbound-modal" aria-label="Close modal">×</button>
     </div>
 
-    <div class="panel">
-      <div class="section-header">
-        <div class="section-copy">
-          <h3>Destination reference</h3>
-          <p>Use extension numbers for local PBX targets and trunk names only for external failover destinations.</p>
-        </div>
-      </div>
-      <div class="feature-grid">
-        <div class="feature-card">
-          <h4>Extensions</h4>
-          <small>{% for item in extensions %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Groups</h4>
-          <small>{% for item in groups %}{{ item.name }} ({{ item.user_count }}) {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Queues</h4>
-          <small>{% for item in queues %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>IVRs</h4>
-          <small>{% for item in ivrs %}{{ item.extension }} {% endfor %}</small>
-        </div>
-      </div>
-    </div>
+    
   </section>
 
   <div class="panel">
@@ -360,4 +319,32 @@
   });
 })();
 </script>
+<details class="help-box"><summary>Help: destination reference</summary>
+<div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Destination reference</h3>
+          <p>Use extension numbers for local PBX targets and trunk names only for external failover destinations.</p>
+        </div>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Extensions</h4>
+          <small>{% for item in extensions %}{{ item.extension }} {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>Groups</h4>
+          <small>{% for item in groups %}{{ item.name }} ({{ item.user_count }}) {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>Queues</h4>
+          <small>{% for item in queues %}{{ item.extension }} {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>IVRs</h4>
+          <small>{% for item in ivrs %}{{ item.extension }} {% endfor %}</small>
+        </div>
+      </div>
+    </div>
+</details>
 {% endblock %}

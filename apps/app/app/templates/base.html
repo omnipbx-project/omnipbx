@@ -8,6 +8,7 @@
   {% for stylesheet in page_css|default([]) %}
   <link rel="stylesheet" href="{{ stylesheet }}">
   {% endfor %}
+  <link rel="stylesheet" href="/static/css/unified.css">
   <script src="/static/app.js" defer></script>
   {% for script in page_js|default([]) %}
   <script src="{{ script }}" defer></script>
@@ -54,6 +55,10 @@
       <p>{{ page_description }}</p>
       {% endif %}
     </section>
+    {% endif %}
+
+    {% if back_link and show_shell %}
+    <a class="button-link secondary page-back" href="{{ back_link[1] }}">← Back to {{ back_link[0] }}</a>
     {% endif %}
 
     {% block content %}{% endblock %}

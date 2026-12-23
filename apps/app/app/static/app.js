@@ -320,3 +320,14 @@
     });
   });
 })();
+
+/* Same behaviour on every page: confirm before deleting, Escape closes a popup. */
+document.addEventListener("submit", function (event) {
+  const button = event.submitter;
+  if (event.defaultPrevented || !button || !button.classList.contains("danger") || event.target.hasAttribute("onsubmit")) return;
+  if (!window.confirm("Are you sure? This cannot be undone.")) event.preventDefault();
+});
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll(".action-panel:not([hidden]) .close-action-panel").forEach((button) => button.click());
+});

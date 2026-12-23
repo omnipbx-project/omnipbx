@@ -1,7 +1,7 @@
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 import psycopg
 from psycopg.rows import dict_row
@@ -9,7 +9,10 @@ from starlette import status
 
 from app.core.db import get_connection
 from app.core.settings import get_settings
+from app.models.welcome_message import WelcomeMessageCreate
 from app.services.asterisk import sync_asterisk_config
+from app.services.audio import save_custom_sound
+from app.services.welcome_messages import create_welcome_message, delete_welcome_message, list_welcome_messages
 from app.services.call_routing import delete_call_routing_rule, list_call_routing_item_rules, save_call_routing_rule
 from app.services.inbound_routes import list_inbound_routes
 from app.services.voicemail import create_voicemail_mailbox, delete_voicemail_mailbox, list_voicemail_mailboxes
@@ -133,6 +136,44 @@ def delete_voicemail_rule_from_ui(
 def play_voicemail_message(mailbox: str, folder: str, filename: str) -> FileResponse:
     path = _resolve_voicemail_path(mailbox, folder, filename)
     return FileResponse(path, media_type="audio/wav", filename=path.name)
+
+
+@router.get("/welcome-greeting", response_class=HTMLResponse)
+def greeting_page(request: Request, connection: psycopg.Connection = Depends(get_connection)) -> HTMLResponse:
+    return render_template(
+        request,
+        "welcome_messages/greeting.html",
+        page_title="Welcome Greeting",
+        page_description="Play a greeting when someone calls.",
+        active_nav="/welcome-greeting",
+        result=request.query_params.get("result", ""),
+        detail=request.query_params.get("detail", ""),
+        routes=list_inbound_routes(connection),
+        greetings=list_welcome_messages(connection),
+    )
+
+
+@router.post("/welcome-greeting/save")
+def save_greeting(
+    inbound_route_name: str = Form(...),
+    audio_file: UploadFile = File(...),
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    try:
+        sound = save_custom_sound(audio_file, "welcome", inbound_route_name)
+        create_welcome_message(connection, WelcomeMessageCreate(name=inbound_route_name, sound_name=sound, inbound_route_name=inbound_route_name))
+        sync_asterisk_config(connection)
+        params = urlencode({"result": "success", "detail": "Greeting saved."})
+    except ValueError as exc:
+        params = urlencode({"result": "error", "detail": str(exc)})
+    return RedirectResponse(url=f"/welcome-greeting?{params}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/welcome-greeting/{name}/delete")
+def remove_greeting(name: str, connection: psycopg.Connection = Depends(get_connection)) -> RedirectResponse:
+    delete_welcome_message(connection, name)
+    sync_asterisk_config(connection)
+    return RedirectResponse(url="/welcome-greeting", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/voicemail/messages/{mailbox}/{folder}/{filename}/delete")

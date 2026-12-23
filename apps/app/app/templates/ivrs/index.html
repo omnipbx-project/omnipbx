@@ -1,31 +1,15 @@
 {% from "_ui_macros.html" import empty_state, stat_card %}
 {% extends "base.html" %}
 {% block content %}
-<div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
-  <a href="/call-routing" class="button-link secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to Call Routing</a>
-</div>
 {% if result %}
-<div class="notice {{ result }}">
+<div class="notice notice-{{ result }}">
   <strong>{{ result|capitalize }}</strong>
   <span>{{ detail }}</span>
 </div>
 {% endif %}
 
 <section class="page-grid">
-  <div class="panel">
-    <div class="section-header">
-      <div class="section-copy">
-        <h3>IVR builder</h3>
-        <p>Define prompt-driven menus with explicit destination mapping while keeping IVR logic in its own clean module.</p>
-      </div>
-    </div>
-    <div class="metric-grid">
-      {{ stat_card("IVRs", ivrs|length, "Configured interactive menus") }}
-      {{ stat_card("Enabled", ivrs|selectattr("enabled")|list|length, "Menus currently available to callers", "success") }}
-      {{ stat_card("Queues", queues|length, "Potential IVR destinations", "warning") }}
-      {{ stat_card("Trunks", trunks|length, "External handoff targets", "default") }}
-    </div>
-  </div>
+  
 
   <div class="users-page-toolbar" style="margin-bottom:4px;">
     <div></div>
@@ -80,38 +64,13 @@
           Enabled
         </label>
         <div class="button-row">
-          <button type="submit">Save IVR</button>
+          <button type="submit">Save</button>
         </div>
       </form>
       <button type="button" class="secondary close-action-panel" id="close-ivrs-modal" aria-label="Close modal">×</button>
     </div>
 
-    <div class="panel">
-      <div class="section-header">
-        <div class="section-copy">
-          <h3>Destination reference</h3>
-          <p>Keep digit targets explicit so menus are easier to reason about and migrate later.</p>
-        </div>
-      </div>
-      <div class="feature-grid">
-        <div class="feature-card">
-          <h4>Extensions</h4>
-          <small>{% for item in extensions %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Queues</h4>
-          <small>{% for item in queues %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Ring groups</h4>
-          <small>{% for item in ring_groups %}{{ item.extension }} {% endfor %}</small>
-        </div>
-        <div class="feature-card">
-          <h4>Trunks</h4>
-          <small>{% for item in trunks %}{{ item.name }} {% endfor %}</small>
-        </div>
-      </div>
-    </div>
+    
   </section>
 
   <div class="panel">
@@ -171,4 +130,32 @@
   });
 })();
 </script>
+<details class="help-box"><summary>Help: destination reference</summary>
+<div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Destination reference</h3>
+          <p>Keep digit targets explicit so menus are easier to reason about and migrate later.</p>
+        </div>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Extensions</h4>
+          <small>{% for item in extensions %}{{ item.extension }} {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>Queues</h4>
+          <small>{% for item in queues %}{{ item.extension }} {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>Ring groups</h4>
+          <small>{% for item in ring_groups %}{{ item.extension }} {% endfor %}</small>
+        </div>
+        <div class="feature-card">
+          <h4>Trunks</h4>
+          <small>{% for item in trunks %}{{ item.name }} {% endfor %}</small>
+        </div>
+      </div>
+    </div>
+</details>
 {% endblock %}

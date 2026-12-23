@@ -1,31 +1,15 @@
 {% from "_ui_macros.html" import empty_state, stat_card %}
 {% extends "base.html" %}
 {% block content %}
-<div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
-  <a href="/call-routing" class="button-link secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to Call Routing</a>
-</div>
 {% if result %}
-<div class="notice {{ result }}">
+<div class="notice notice-{{ result }}">
   <strong>{{ result|capitalize }}</strong>
   <span>{{ detail }}</span>
 </div>
 {% endif %}
 
 <section class="page-grid">
-  <div class="panel">
-    <div class="section-header">
-      <div class="section-copy">
-        <h3>Working hours schedules</h3>
-        <p>Bind business-hours logic to inbound routes without pushing time logic down into trunk or destination configuration.</p>
-      </div>
-    </div>
-    <div class="metric-grid">
-      {{ stat_card("Schedules", working_hours|length, "Named time windows currently stored") }}
-      {{ stat_card("Enabled", working_hours|selectattr("enabled")|list|length, "Schedules actively shaping call flow", "success") }}
-      {{ stat_card("Inbound routes", routes|length, "Routes available for time binding") }}
-      {{ stat_card("Weekdays", weekdays|length, "Selectable day names for schedule ranges", "warning") }}
-    </div>
-  </div>
+  
 
   <div class="users-page-toolbar" style="margin-bottom:4px;">
     <div></div>
@@ -98,28 +82,13 @@
           Enabled
         </label>
         <div class="button-row">
-          <button type="submit">Save working hours</button>
+          <button type="submit">Save</button>
         </div>
       </form>
       <button type="button" class="secondary close-action-panel" id="close-working_hours-modal" aria-label="Close modal">×</button>
     </div>
 
-    <div class="panel">
-      <div class="section-header">
-        <div class="section-copy">
-          <h3>Route binding</h3>
-          <p>Each schedule targets one inbound route so after-hours logic stays easy to reason about and simple to migrate later.</p>
-        </div>
-      </div>
-      <div class="feature-grid">
-        {% for route in routes %}
-        <div class="feature-card">
-          <h4>{{ route.name }}</h4>
-          <small>{{ route.trunk_name }}{% if route.did_pattern %} · {{ route.did_pattern }}{% endif %}</small>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
+    
   </section>
 
   <div class="panel">
@@ -181,4 +150,22 @@
   });
 })();
 </script>
+<details class="help-box"><summary>Help: route binding</summary>
+<div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Route binding</h3>
+          <p>Each schedule targets one inbound route so after-hours logic stays easy to reason about and simple to migrate later.</p>
+        </div>
+      </div>
+      <div class="feature-grid">
+        {% for route in routes %}
+        <div class="feature-card">
+          <h4>{{ route.name }}</h4>
+          <small>{{ route.trunk_name }}{% if route.did_pattern %} · {{ route.did_pattern }}{% endif %}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+</details>
 {% endblock %}

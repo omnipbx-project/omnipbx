@@ -41,31 +41,15 @@
   .q-help { display: block; margin-top: 4px; font-size: 11.5px; color: rgba(148,163,184,0.78); }
 </style>
 {% if result %}
-<div class="notice {{ result }}">
+<div class="notice notice-{{ result }}">
   <strong>{{ result|capitalize }}</strong>
   <span>{{ detail }}</span>
 </div>
 {% endif %}
 
-<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-  <a href="/call-routing" class="button-link secondary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to Call Routing</a>
-</div>
 
 <section class="page-grid">
-  <div class="panel">
-    <div class="section-header">
-      <div class="section-copy">
-        <h3>Queue operations</h3>
-        <p>Define queue behavior, members, wait handling, and hold music in a dedicated queue module instead of burying it inside inbound routing.</p>
-      </div>
-    </div>
-    <div class="metric-grid">
-      {{ stat_card("Queues", queues|length, "Queue definitions in OmniPBX") }}
-      {{ stat_card("Enabled", queues|selectattr("enabled")|list|length, "Queues ready to take calls", "success") }}
-      {{ stat_card("Voicemail fallback", queues|selectattr("voicemail_enabled")|list|length, "Queues with voicemail enabled", "warning") }}
-      {{ stat_card("Available extensions", extensions|length, "Potential queue members") }}
-    </div>
-  </div>
+  
 
   <div class="users-page-toolbar" style="margin-bottom:4px;">
     <div></div>
@@ -241,28 +225,13 @@ document.addEventListener("DOMContentLoaded", function () {
           Enabled
         </label>
         <div class="button-row">
-          <button type="submit">Save queue</button>
+          <button type="submit">Save</button>
         </div>
       </form>
       <button type="button" class="secondary close-action-panel" id="close-queues-modal" aria-label="Close modal">×</button>
     </div>
 
-    <div class="panel">
-      <div class="section-header">
-        <div class="section-copy">
-          <h3>Available members</h3>
-          <p>Use extension numbers as queue members. Queue destination values elsewhere should use the queue extension, not the queue name.</p>
-        </div>
-      </div>
-      <div class="feature-grid">
-        {% for extension in extensions %}
-        <div class="feature-card">
-          <h4>{{ extension.display_name }}</h4>
-          <small>{{ extension.extension }}</small>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
+    
   </section>
 
   <div class="panel">
@@ -324,4 +293,22 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 })();
 </script>
+<details class="help-box"><summary>Help: available members</summary>
+<div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>Available members</h3>
+          <p>Use extension numbers as queue members. Queue destination values elsewhere should use the queue extension, not the queue name.</p>
+        </div>
+      </div>
+      <div class="feature-grid">
+        {% for extension in extensions %}
+        <div class="feature-card">
+          <h4>{{ extension.display_name }}</h4>
+          <small>{{ extension.extension }}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+</details>
 {% endblock %}

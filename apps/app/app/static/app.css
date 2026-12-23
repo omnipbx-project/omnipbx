@@ -2899,3 +2899,7 @@ body.users-dialog-open::after {
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--accent-strong);
 }
+
+/* consistent buttons */
+.content .button-link, .content button[type="submit"], .content .users-primary-action { min-height: 40px; border-radius: 8px; }
+.content .page-back { align-self: flex-start; justify-self: start; width: fit-content; margin-bottom: 12px; }

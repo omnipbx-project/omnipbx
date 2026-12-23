@@ -1,0 +1,19 @@
+/* One look for every page. Loaded last so it wins over page styles. */
+:root { --surface-glow: none; --shadow-soft: none; --shadow-card: none; --radius-lg: 10px; }
+.content { max-width: 1200px; width: 100%; margin-inline: auto; }
+.content .panel { padding: 20px; border: 1px solid var(--line); border-radius: 10px; box-shadow: none; background: var(--bg-elevated); }
+.content .section-header, .content .panel-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.content h3 { font-size: 1.05rem; margin: 0 0 4px; }
+.content input:not([type="checkbox"]):not([type="radio"]), .content select:not([multiple]), .content textarea { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-subtle); color: var(--text); max-width: 100%; }
+.content button, .content .button-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 16px; border-radius: 8px; font-weight: 600; box-shadow: none; }
+.content button[type="submit"]:not(.secondary):not(.danger), .content button.primary { background: var(--accent); border: 1px solid var(--accent); color: #fff; }
+.content button.secondary, .content .button-link.secondary { background: transparent; border: 1px solid var(--line-strong); color: var(--text); }
+.content button.danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+.content :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.content .users-page-toolbar { display: flex; justify-content: flex-end; }
+.content .table-scroll { overflow-x: auto; }
+.content th, .content td { padding: 10px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.content .routing-status.ready, .content .routing-status.basic { display: none; }
+.content .help-box { margin-top: 16px; }
+.content .help-box summary { cursor: pointer; color: var(--text-soft); padding: 10px 0; }
+@media (max-width: 700px) { .content .panel { padding: 14px; } .content .field-grid.two { grid-template-columns: 1fr; } }
