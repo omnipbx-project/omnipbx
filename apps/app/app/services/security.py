@@ -350,11 +350,11 @@ def sync_pjsip_acl(connection: psycopg.Connection) -> dict[str, object]:
     return {"whitelisted": len(whitelisted), "blocked": len(blocked)}
 
 
-_sip_log_offset = 0
+_sip_log_offset: int | None = None
 _sip_log_inode = 0
 _sip_failure_window: dict[str, list[float]] = {}
 _sip_last_active_bans: frozenset[str] = frozenset()
-_SIP_WINDOW_SECONDS = 300.0
+_SIP_WINDOW_SECONDS = 600.0
 
 
 def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: int = 8) -> dict[str, object]:
@@ -381,6 +381,10 @@ def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: i
 
     try:
         st = log_path.stat()
+        if _sip_log_offset is None:
+            # First scan after start: do not re-count old history.
+            _sip_log_offset = st.st_size
+            _sip_log_inode = st.st_ino
         if st.st_ino != _sip_log_inode or st.st_size < _sip_log_offset:
             _sip_log_offset = 0
             _sip_log_inode = st.st_ino
@@ -420,6 +424,7 @@ def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: i
                     {"ip": ip, "cnt": count, "until": ban_until},
                 )
                 newly_banned.append(ip)
+                _sip_failure_window.pop(ip, None)
         cursor.execute(
             "SELECT subject_value FROM app_security_bans WHERE enabled = TRUE AND banned_until > NOW() AND subject_type IN ('ip', 'sip_ip')"
         )

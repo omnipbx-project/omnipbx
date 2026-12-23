@@ -208,6 +208,13 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
                 )
 
             tables_data = backup_payload.get("tables") or {}
+            # ERP clients are not part of the backup, but point at user_groups
+            # (ON DELETE SET NULL). Remember the links and put them back below.
+            cursor.execute("SELECT to_regclass('erp_api_clients')")
+            erp_links: list[tuple] = []
+            if cursor.fetchone()[0] is not None:
+                cursor.execute("SELECT group_id, id FROM erp_api_clients WHERE group_id IS NOT NULL")
+                erp_links = cursor.fetchall()
             if isinstance(tables_data, dict):
                 from psycopg import sql as psql
                 from psycopg.types.json import Jsonb
@@ -221,13 +228,23 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
 
                 for table_name, pk_col in BACKUP_TABLES:
                     rows = tables_data.get(table_name) or []
+                    # Only write columns that exist on this server: upgraded installs
+                    # carry old columns that a fresh schema does not have.
+                    cursor.execute(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_schema = current_schema() AND table_name = %s",
+                        (table_name,),
+                    )
+                    column_types = dict(cursor.fetchall())
                     for row in rows:
                         if not isinstance(row, dict) or not row:
                             continue
-                        cols = list(row.keys())
+                        cols = [c for c in row if c in column_types]
+                        if not cols:
+                            continue
                         params = {
-                            c: (Jsonb(v) if isinstance(v, (dict, list)) else v)
-                            for c, v in row.items()
+                            c: (Jsonb(row[c]) if column_types[c] in {"json", "jsonb"} and row[c] is not None else row[c])
+                            for c in cols
                         }
                         update_cols = [c for c in cols if c != pk_col]
                         if pk_col and pk_col in cols and update_cols:
@@ -248,12 +265,19 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
                                 psql.SQL(", ").join(psql.Placeholder(c) for c in cols),
                             )
                         cursor.execute(stmt, params)
-                    if pk_col == "id" and rows:
+                    if pk_col == "id" and rows and "id" in column_types:
                         cursor.execute(
                             psql.SQL(
                                 "SELECT setval(pg_get_serial_sequence({tbl}, 'id'), COALESCE((SELECT MAX(id) FROM {ident}), 1), true)"
                             ).format(tbl=psql.Literal(table_name), ident=psql.Identifier(table_name))
                         )
+
+            for group_id, client_id in erp_links:
+                cursor.execute(
+                    "UPDATE erp_api_clients SET group_id = %s WHERE id = %s "
+                    "AND EXISTS (SELECT 1 FROM user_groups WHERE id = %s)",
+                    (group_id, client_id, group_id),
+                )
 
     from app.services.asterisk import sync_asterisk_config
     try:
