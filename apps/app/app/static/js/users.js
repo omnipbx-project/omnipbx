@@ -319,18 +319,36 @@ document.addEventListener("DOMContentLoaded", function () {
         if (label) {
           label.textContent = user.status;
         }
+        card.dataset.status = user.status || "Unknown";
       });
+      applySearch();
     }
+
+    const statusFilter = document.getElementById("users-status-filter");
+    const groupFilter = document.getElementById("users-group-filter");
 
     function applySearch() {
       const query = (searchInput?.value || "").trim().toLowerCase();
+      const wantedStatus = (statusFilter?.value || "").trim().toLowerCase();
+      const wantedGroup = (groupFilter?.value || "").trim().toLowerCase();
       document.querySelectorAll(".user-management-card").forEach((card) => {
-        card.style.display = !query || card.textContent.toLowerCase().includes(query) ? "" : "none";
+        const matchesQuery = !query || card.textContent.toLowerCase().includes(query);
+        const cardStatus = (card.dataset.status || card.querySelector("[data-user-status]")?.textContent || "").trim().toLowerCase();
+        const cardGroup = (card.dataset.group || "").trim().toLowerCase();
+        const matchesStatus = !wantedStatus || cardStatus === wantedStatus;
+        const matchesGroup = !wantedGroup || cardGroup === wantedGroup;
+        card.style.display = matchesQuery && matchesStatus && matchesGroup ? "" : "none";
       });
     }
 
     if (searchInput) {
       searchInput.addEventListener("input", applySearch);
+    }
+    if (statusFilter) {
+      statusFilter.addEventListener("change", applySearch);
+    }
+    if (groupFilter) {
+      groupFilter.addEventListener("change", applySearch);
     }
 
     let statusPollId = null;

@@ -256,17 +256,18 @@
 
   <section class="tab-panel active" id="users-tab-panel" data-panel="users">
     <div class="users-filters panel">
-      <select aria-label="All Status">
-        <option>All Status</option>
-        <option>Online</option>
-        <option>Offline</option>
-        <option>On Call</option>
-        <option>Unknown</option>
+      <select id="users-status-filter" aria-label="Filter by status">
+        <option value="">All Status</option>
+        <option value="Online">Online</option>
+        <option value="Offline">Offline</option>
+        <option value="On Call">On Call</option>
+        <option value="Ringing">Ringing</option>
+        <option value="Unknown">Unknown</option>
       </select>
-      <select aria-label="All Groups">
-        <option>All Groups</option>
+      <select id="users-group-filter" aria-label="Filter by group">
+        <option value="">All Groups</option>
         {% for group in groups %}
-        <option>{{ group.name }}</option>
+        <option value="{{ group.name }}">{{ group.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -283,7 +284,7 @@
       {% set is_own_user = current_user.role == 'user' and current_user.extension == extension.extension %}
       {% set can_edit_user = current_user.role != 'user' or 'users:edit' in user_features %}
       {% set can_delete_user = current_user.role != 'user' or 'users:delete' in user_features %}
-      <article class="management-card user-management-card" data-extension="{{ extension.extension }}">
+      <article class="management-card user-management-card" data-extension="{{ extension.extension }}" data-status="{{ runtime_state }}" data-group="{{ group_name }}">
         {% if is_own_user or can_edit_user or can_delete_user %}
         <details class="card-menu">
           <summary aria-label="User actions">⋯</summary>
