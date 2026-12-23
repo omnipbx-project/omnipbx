@@ -40,6 +40,8 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // Historical Logs & Auto-refresh
+  let lastLogLines = [];
+
   async function fetchHistoricalLogs() {
     const filterForm = document.getElementById("log-filter");
     if (!filterForm) return;
@@ -51,21 +53,74 @@ document.addEventListener("DOMContentLoaded", function () {
       const output = document.getElementById("log-output");
       if (!output) return;
       const rows = data.entries || [];
+      lastLogLines = data.lines || rows.map((e) => `[${e.time || "-"}] ${e.level || "INFO"}: ${e.message || ""}`);
+
+      const countsEl = document.getElementById("log-counts");
+      if (countsEl && data.counts) {
+        const c = data.counts;
+        countsEl.innerHTML = `
+          <span class="lc-total">Total: ${c.total ?? 0}</span>
+          <span class="lc-error">Err: ${c.error ?? 0}</span>
+          <span class="lc-warn">Warn: ${c.warn ?? 0}</span>
+          <span class="lc-notice">Notice: ${c.notice ?? 0}</span>
+        `;
+      }
+
       output.innerHTML = rows.length
-        ? rows.map((entry) => `
-          <tr>
-            <td class="mono">${escapeText(entry.time || "-")}</td>
-            <td><span class="severity-badge ${(entry.level || "INFO").toLowerCase()}">${escapeText(entry.level || "INFO")}</span></td>
-            <td>${escapeText(entry.message || "")}</td>
-          </tr>
-        `).join("")
-        : '<tr><td colspan="3" class="muted">No log lines available.</td></tr>';
+        ? rows.map((entry) => {
+            const lvl = (entry.level || "INFO").toLowerCase();
+            return `
+              <tr class="log-row-${escapeText(lvl)}">
+                <td class="mono log-time">${escapeText(entry.time || "-")}</td>
+                <td><span class="severity-badge ${escapeText(lvl)}">${escapeText(entry.level || "INFO")}</span></td>
+                <td class="mono log-msg">${escapeText(entry.message || "")}</td>
+              </tr>
+            `;
+          }).join("")
+        : '<tr><td colspan="3" class="muted">No matching log lines found.</td></tr>';
     } catch (e) {}
   }
+
+  document.querySelectorAll("[data-log-level], [data-log-keyword], [data-log-reset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const form = document.getElementById("log-filter");
+      if (!form) return;
+      if (btn.dataset.logReset) {
+        form.querySelector('select[name="level"]').value = "ALL";
+        form.querySelector('input[name="keyword"]').value = "";
+      } else if (btn.dataset.logLevel) {
+        form.querySelector('select[name="level"]').value = btn.dataset.logLevel;
+      } else if (btn.dataset.logKeyword) {
+        form.querySelector('input[name="keyword"]').value = btn.dataset.logKeyword;
+      }
+      fetchHistoricalLogs();
+    });
+  });
+
+  document.getElementById("btn-copy-logs")?.addEventListener("click", function () {
+    const text = lastLogLines.join("\n") || document.getElementById("log-output")?.innerText || "";
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      const old = this.textContent;
+      this.textContent = "Copied!";
+      setTimeout(() => { this.textContent = old; }, 1400);
+    });
+  });
+
+  document.getElementById("btn-download-logs")?.addEventListener("click", () => {
+    const form = document.getElementById("log-filter");
+    if (!form) return;
+    const params = new URLSearchParams(new FormData(form));
+    window.location.href = `/status/logs/download?${params.toString()}`;
+  });
 
   document.getElementById("log-filter")?.addEventListener("submit", function (event) {
     event.preventDefault();
     fetchHistoricalLogs();
+  });
+
+  document.querySelectorAll('#log-filter select[name="level"], #log-filter select[name="limit"]').forEach((el) => {
+    el.addEventListener("change", fetchHistoricalLogs);
   });
 
   let logRefreshTimer = null;

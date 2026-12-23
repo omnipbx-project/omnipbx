@@ -115,30 +115,64 @@
 
       <!-- Historical / Filtered Logs -->
       <div id="historical-log-container" class="historical-log-section">
-        <form class="advanced-inline-form log-controls-form" id="log-filter">
-          <select name="source">
+        <form class="log-toolbar" id="log-filter">
+          <select name="source" aria-label="Log source" class="log-select-compact">
             <option value="asterisk_messages">Asterisk Messages</option>
             <option value="asterisk">Asterisk Full</option>
             <option value="security">Security</option>
             <option value="app">App</option>
           </select>
-          <input type="search" name="keyword" placeholder="Search keyword or extension...">
-          <div class="log-actions-row">
-            <button type="submit" class="button-link">Load</button>
-            <label class="auto-refresh-label">
-              <input type="checkbox" id="chk-auto-refresh"> Auto-refresh (3s)
-            </label>
-          </div>
+          <select name="level" aria-label="Log level" class="log-select-compact">
+            <option value="ALL">All Levels</option>
+            <option value="ERROR">Error</option>
+            <option value="WARN">Warning</option>
+            <option value="NOTICE">Notice</option>
+            <option value="INFO">Info</option>
+            <option value="SECURITY">Security</option>
+          </select>
+          <select name="limit" aria-label="Line limit" class="log-select-compact">
+            <option value="100">100 lines</option>
+            <option value="300" selected>300 lines</option>
+            <option value="500">500 lines</option>
+            <option value="1000">1000 lines</option>
+          </select>
+          <input type="search" name="keyword" class="log-search-input" placeholder="Search keyword, extension, IP, error...">
+          <button type="submit" class="button-link">Load</button>
+          <label class="auto-refresh-label">
+            <input type="checkbox" id="chk-auto-refresh"> Auto-refresh (3s)
+          </label>
         </form>
+
+        <div class="log-meta-bar">
+          <div class="log-quick-chips">
+            <button type="button" class="log-chip" data-log-level="ERROR">Errors Only</button>
+            <button type="button" class="log-chip" data-log-keyword="failed">Auth / Failed</button>
+            <button type="button" class="log-chip" data-log-keyword="pjsip">Trunk / PJSIP</button>
+            <button type="button" class="log-chip" data-log-keyword="odbc">ODBC / DB</button>
+            <button type="button" class="log-chip secondary" data-log-reset="1">Clear</button>
+          </div>
+          <div class="log-summary-actions">
+            <span class="log-counts" id="log-counts">
+              {% set c = snapshot.logs.counts or {} %}
+              <span class="lc-total">Total: {{ c.total or 0 }}</span>
+              <span class="lc-error">Err: {{ c.error or 0 }}</span>
+              <span class="lc-warn">Warn: {{ c.warn or 0 }}</span>
+              <span class="lc-notice">Notice: {{ c.notice or 0 }}</span>
+            </span>
+            <button type="button" class="button-link secondary sm" id="btn-copy-logs">Copy</button>
+            <button type="button" class="button-link secondary sm" id="btn-download-logs">Download</button>
+          </div>
+        </div>
+
         <div class="advanced-log-table">
           <table>
-            <thead><tr><th>Time</th><th>Level</th><th>Message</th></tr></thead>
+            <thead><tr><th style="width:155px;">Time</th><th style="width:92px;">Level</th><th>Message</th></tr></thead>
             <tbody id="log-output">
               {% for entry in snapshot.logs.entries %}
-              <tr>
-                <td class="mono">{{ entry.time }}</td>
+              <tr class="log-row-{{ entry.level|lower }}">
+                <td class="mono log-time">{{ entry.time }}</td>
                 <td><span class="severity-badge {{ entry.level|lower }}">{{ entry.level }}</span></td>
-                <td>{{ entry.message }}</td>
+                <td class="mono log-msg">{{ entry.message }}</td>
               </tr>
               {% else %}
               <tr><td colspan="3" class="muted">No log lines available.</td></tr>

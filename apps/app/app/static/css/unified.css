@@ -25,3 +25,28 @@
 .content .help-box { margin-top: 16px; }
 .content .help-box summary { cursor: pointer; color: var(--text-soft); padding: 10px 0; }
 @media (max-width: 700px) { .content .panel { padding: 14px; } .content .field-grid.two { grid-template-columns: 1fr; } }
+
+/* Professional PBX & System Logs viewer */
+.log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.log-toolbar .log-select-compact { width: auto; min-width: 120px; flex: 0 0 auto; }
+.log-toolbar .log-search-input { flex: 1 1 260px; min-width: 220px; }
+.log-meta-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.log-quick-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.content .log-chip { min-height: 30px; padding: 4px 10px; font-size: 0.78rem; font-weight: 600; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--line-strong); color: var(--text); cursor: pointer; }
+.content .log-chip:hover { border-color: var(--accent); color: var(--accent); }
+.log-summary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.log-counts { display: inline-flex; align-items: center; gap: 10px; font-size: 0.8rem; font-weight: 600; color: var(--text-soft); }
+.log-counts .lc-error { color: #f87171; }
+.log-counts .lc-warn { color: #fbbf24; }
+.log-counts .lc-notice { color: #60a5fa; }
+.severity-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.severity-badge.error { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+.severity-badge.warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+.severity-badge.notice { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+.severity-badge.info { background: rgba(34, 197, 94, 0.14); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.32); }
+.severity-badge.security { background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); }
+.severity-badge.debug { background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+.advanced-log-table tr.log-row-error { background: rgba(239, 68, 68, 0.08); }
+.advanced-log-table tr.log-row-warn { background: rgba(245, 158, 11, 0.07); }
+.advanced-log-table td.log-time { font-size: 0.78rem; color: var(--text-soft); white-space: nowrap; }
+.advanced-log-table td.log-msg { font-size: 0.82rem; line-height: 1.45; word-break: break-word; }

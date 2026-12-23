@@ -201,11 +201,29 @@ def status_usage() -> dict[str, object]:
 @router.get("/status/logs")
 def status_logs(
     source: str = "asterisk",
-    limit: int = 120,
+    limit: int = 150,
     keyword: str = "",
+    level: str = "ALL",
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
-    return {"status": "ok", **read_logs(source, limit=limit, keyword=keyword, connection=connection)}
+    return {"status": "ok", **read_logs(source, limit=limit, keyword=keyword, level=level, connection=connection)}
+
+
+@router.get("/status/logs/download")
+def status_logs_download(
+    source: str = "asterisk",
+    limit: int = 500,
+    keyword: str = "",
+    level: str = "ALL",
+    connection: psycopg.Connection = Depends(get_connection),
+) -> PlainTextResponse:
+    data = read_logs(source, limit=limit, keyword=keyword, level=level, connection=connection)
+    content = "\n".join(data.get("lines") or []) + "\n"
+    safe_src = "".join(c for c in source if c.isalnum() or c in ("_", "-")) or "logs"
+    return PlainTextResponse(
+        content=content,
+        headers={"Content-Disposition": f'attachment; filename="omnipbx-{safe_src}.log"'},
+    )
 
 
 @router.post("/status/asterisk-cli")

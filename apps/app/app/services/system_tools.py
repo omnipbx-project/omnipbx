@@ -124,38 +124,41 @@ def collect_ssl_snapshot(connection: psycopg.Connection, system_settings: dict |
     }
 
 
-def read_logs(source: str = "asterisk", *, limit: int = 120, keyword: str = "", connection: psycopg.Connection | None = None) -> dict[str, object]:
+def read_logs(
+    source: str = "asterisk",
+    *,
+    limit: int = 120,
+    keyword: str = "",
+    level: str = "ALL",
+    connection: psycopg.Connection | None = None,
+) -> dict[str, object]:
+    limit = max(10, min(int(limit or 120), 1000))
     keyword = keyword.strip().lower()
+    level_filter = (level or "ALL").strip().upper()
+    if level_filter == "WARNING":
+        level_filter = "WARN"
+
+    tz_name = _system_timezone(connection)
+    raw_lines: list[str] = []
+    path_label = ""
+    available = True
 
     if source == "app":
-        # Read live container logs via Docker engine
-        lines = []
+        path_label = "Docker stdout/stderr (omnipbx-app)"
         try:
             completed = subprocess.run(
-                ["docker", "logs", "omnipbx-app", "--tail", str(limit * 2)],
+                ["docker", "logs", "omnipbx-app", "--tail", str(min(limit * 3, 2500))],
                 capture_output=True,
                 text=True,
                 check=False,
-                timeout=5,
+                timeout=6,
             )
             raw = (completed.stdout + "\n" + completed.stderr).splitlines()
-            lines = [l for l in raw if l.strip()]
+            raw_lines = [_strip_ansi(l) for l in raw if _strip_ansi(l).strip()]
         except Exception:
-            lines = []
-        if keyword:
-            lines = [l for l in lines if keyword in l.lower()]
-        entries = [_parse_log_line(l) for l in lines[-limit:]]
-        return {
-            "source": "app",
-            "path": "Docker stdout/stderr (omnipbx-app)",
-            "lines": lines[-limit:],
-            "entries": entries,
-            "available": True,
-        }
-
-    if source == "security":
-        # Combine app security bans & failures from PostgreSQL if available
-        lines = []
+            raw_lines = []
+    elif source == "security":
+        path_label = "app_security_bans (database)"
         if connection:
             try:
                 with connection.cursor(row_factory=dict_row) as cursor:
@@ -166,43 +169,52 @@ def read_logs(source: str = "asterisk", *, limit: int = 120, keyword: str = "", 
                     )
                     for row in cursor.fetchall():
                         state = "ACTIVE" if row["enabled"] else "EXPIRED"
-                        lines.append(
-                            f"[{row['created_at'].strftime('%Y-%m-%d %H:%M:%S') if row.get('created_at') else '-'}] "
-                            f"SECURITY [{state}] {row['subject_type']}='{row['subject_value']}' - {row['reason']} (attempts: {row['failed_attempts']})"
+                        ts_str = row["created_at"].strftime("%Y-%m-%d %H:%M:%S") if row.get("created_at") else "-"
+                        raw_lines.append(
+                            f"[{ts_str}] SECURITY [{state}] {row['subject_type']}='{row['subject_value']}' - {row['reason']} (attempts: {row['failed_attempts']})"
                         )
             except Exception:
                 pass
-        # Fallback/merge with file if exists
-        path = LOG_FILES.get("security", Path("/var/log/omnipbx/security.log"))
-        file_lines = _tail_file(path, limit=limit)
-        lines.extend(file_lines)
-        if not lines:
-            lines.append(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] INFO Security monitor active. No blocked IPs or failed login bans at this time.")
-        if keyword:
-            lines = [l for l in lines if keyword in l.lower()]
-        entries = [_parse_log_line(l) for l in lines[-limit:]]
-        return {
-            "source": "security",
-            "path": "app_security_bans (database)",
-            "lines": lines[-limit:],
-            "entries": entries,
-            "available": True,
-        }
+        sec_path = LOG_FILES.get("security", Path("/var/log/omnipbx/security.log"))
+        raw_lines.extend(_strip_ansi(l) for l in _tail_file(sec_path, limit=limit))
+        if not raw_lines:
+            raw_lines.append(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] INFO Security monitor active. No blocked IPs or failed login bans at this time.")
+    else:
+        path = LOG_FILES.get(source) or (LOG_FILES["asterisk_messages"] if source == "asterisk_messages" else LOG_FILES["asterisk"])
+        if not path.exists() and source in ("asterisk", "asterisk_messages"):
+            path = LOG_FILES["asterisk_messages"] if LOG_FILES["asterisk_messages"].exists() else LOG_FILES["asterisk"]
+        path_label = str(path)
+        available = path.exists()
+        raw_lines = [_strip_ansi(l) for l in _tail_file(path, limit=min(limit * 4, 3000))]
 
-    # Default Asterisk logs (messages or full)
-    path = LOG_FILES.get(source) or (LOG_FILES["asterisk_messages"] if source == "asterisk_messages" else LOG_FILES["asterisk"])
-    if not path.exists() and source in ("asterisk", "asterisk_messages"):
-        path = LOG_FILES["asterisk_messages"] if LOG_FILES["asterisk_messages"].exists() else LOG_FILES["asterisk"]
-    lines = _tail_file(path, limit=limit * 3)
+    parsed_all = [_parse_log_line(line, tz_name=tz_name) for line in raw_lines if line.strip()]
     if keyword:
-        lines = [line for line in lines if keyword in line.lower()]
-    entries = [_parse_log_line(line) for line in lines[-limit:]]
+        parsed_all = [
+            e for e in parsed_all
+            if keyword in e["message"].lower() or keyword in e["level"].lower() or keyword in e["time"].lower()
+        ]
+
+    counts = {
+        "total": len(parsed_all),
+        "error": sum(1 for e in parsed_all if e["level"] == "ERROR"),
+        "warn": sum(1 for e in parsed_all if e["level"] == "WARN"),
+        "notice": sum(1 for e in parsed_all if e["level"] == "NOTICE"),
+        "info": sum(1 for e in parsed_all if e["level"] == "INFO"),
+    }
+
+    if level_filter not in ("", "ALL"):
+        parsed_all = [e for e in parsed_all if e["level"] == level_filter]
+
+    entries = list(reversed(parsed_all[-limit:]))
+    clean_lines = [f"[{e['time']}] {e['level']}: {e['message']}" for e in entries]
     return {
         "source": source,
-        "path": str(path),
-        "lines": lines[-limit:],
+        "path": path_label,
+        "lines": clean_lines,
         "entries": entries,
-        "available": path.exists(),
+        "counts": counts,
+        "timezone": tz_name,
+        "available": available,
     }
 
 
@@ -496,23 +508,72 @@ def _tail_file(path: Path, *, limit: int) -> list[str]:
         return []
 
 
-def _parse_log_line(line: str) -> dict[str, str]:
-    cleaned = line.strip()
-    level = "INFO"
-    upper = cleaned.upper()
-    if "ERROR" in upper or "FAILED" in upper:
-        level = "ERROR"
-    elif "WARNING" in upper or "WARN" in upper:
-        level = "WARN"
-    elif "NOTICE" in upper:
-        level = "NOTICE"
+import re as _re
+from datetime import datetime as _dt, timezone as _tz
+from zoneinfo import ZoneInfo as _ZoneInfo, ZoneInfoNotFoundError as _ZoneInfoNotFoundError
 
+_ANSI_ESCAPE_RE = _re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x9b[0-9;?]*[ -/]*[@-~]")
+_MONTH_TS_RE = _re.compile(r"^([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})$")
+_ISO_TS_RE = _re.compile(r"^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})")
+
+
+def _strip_ansi(value: str) -> str:
+    return _ANSI_ESCAPE_RE.sub("", value or "")
+
+
+def _system_timezone(connection: psycopg.Connection | None) -> str:
+    if not connection:
+        return "UTC"
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT timezone FROM system_settings WHERE id = 1")
+            row = cur.fetchone()
+            return str(row[0]).strip() if row and row[0] else "UTC"
+    except Exception:
+        return "UTC"
+
+
+def _format_log_time(raw_ts: str, tz_name: str) -> str:
+    raw = (raw_ts or "").strip()
+    if not raw or raw == "-":
+        return "-"
+    try:
+        tz = _ZoneInfo(tz_name or "UTC")
+    except _ZoneInfoNotFoundError:
+        tz = _tz.utc
+    m_iso = _ISO_TS_RE.match(raw)
+    if m_iso:
+        try:
+            dt = _dt.fromisoformat(m_iso.group(1).replace(" ", "T")).replace(tzinfo=_tz.utc)
+            return dt.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return raw
+    return raw
+
+
+def _parse_log_line(line: str, tz_name: str = "UTC") -> dict[str, str]:
+    cleaned = _strip_ansi(line).strip()
     timestamp = ""
     message = cleaned
     if cleaned.startswith("[") and "]" in cleaned:
         timestamp, message = cleaned[1:].split("]", 1)
         message = message.strip()
-    return {"time": timestamp or "-", "level": level, "message": message or cleaned}
+
+    upper = message.upper()
+    if "SECURITY [" in upper:
+        level = "SECURITY"
+    elif "ERROR" in upper or "CRITICAL" in upper or "TRACEBACK" in upper or "FAILED TO AUTHENTICATE" in upper or "EXCEPTION" in upper:
+        level = "ERROR"
+    elif "WARNING" in upper or "WARN" in upper:
+        level = "WARN"
+    elif "NOTICE" in upper:
+        level = "NOTICE"
+    elif "DEBUG" in upper:
+        level = "DEBUG"
+    else:
+        level = "INFO"
+
+    return {"time": _format_log_time(timestamp, tz_name), "level": level, "message": message or cleaned}
 
 
 def _local_ip() -> str:
