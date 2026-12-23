@@ -53,6 +53,7 @@ from app.services.security import (
     request_security_decision,
     start_sip_bruteforce_worker,
     stop_sip_bruteforce_worker,
+    sync_pjsip_acl,
 )
 from app.services.call_quality import ensure_call_quality_schema
 from app.services.erp_integration import (
@@ -79,6 +80,10 @@ async def lifespan(_: FastAPI):
         ensure_erp_schema(connection)
         sync_dynamic_host_ip(connection)
         sync_asterisk_config(connection, reload_config=True)
+        try:
+            sync_pjsip_acl(connection)
+        except Exception:
+            pass
         write_caddyfile(render_caddyfile(get_system_settings(connection)))
     start_network_sync_worker()
     live_event_hub.set_snapshot_loader(_collect_live_snapshot)

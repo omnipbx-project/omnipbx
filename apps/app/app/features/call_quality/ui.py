@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import psycopg
 from fastapi import APIRouter, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.settings import get_settings
@@ -45,4 +46,4 @@ async def call_quality_live_api() -> JSONResponse:
         ensure_call_quality_schema(conn)
         live = collect_live_call_quality(conn)
         summary = get_call_quality_summary(conn)
-    return JSONResponse({"live": live, "summary": summary})
+    return JSONResponse(jsonable_encoder({"live": live, "summary": summary}))

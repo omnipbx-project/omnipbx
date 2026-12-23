@@ -275,6 +275,8 @@ def status_save_security_rule(
     try:
         save_security_rule(connection, rule_type=rule_type, value=value, note=note, enabled=enabled_raw is not None)
         sync_asterisk_config(connection)
+        from app.services.security import sync_pjsip_acl
+        sync_pjsip_acl(connection)
         params = urlencode({"result": "success", "detail": "Security rule saved."})
     except ValueError as exc:
         params = urlencode({"result": "error", "detail": str(exc)})
@@ -289,6 +291,8 @@ def status_delete_security_rule(
     deleted = delete_security_rule(connection, rule_id)
     if deleted:
         sync_asterisk_config(connection)
+        from app.services.security import sync_pjsip_acl
+        sync_pjsip_acl(connection)
     params = urlencode({"result": "success" if deleted else "error", "detail": "Security rule deleted." if deleted else "Security rule not found."})
     return RedirectResponse(url=f"/status?{params}", status_code=303)
 
@@ -299,6 +303,9 @@ def status_unblock_security_ban(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
     unblocked = unblock_app_ban(connection, ban_id)
+    if unblocked:
+        from app.services.security import sync_pjsip_acl
+        sync_pjsip_acl(connection)
     params = urlencode({"result": "success" if unblocked else "error", "detail": "Security ban removed." if unblocked else "Security ban not found."})
     return RedirectResponse(url=f"/status?{params}", status_code=303)
 

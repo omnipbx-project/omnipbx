@@ -347,6 +347,7 @@ def render_pjsip_base_config(network: dict | None = None) -> str:
         "symmetric_transport = yes\n\n"
         "#include generated/pjsip.generated.conf\n"
         "#include generated/pjsip.trunks.generated.conf\n"
+        "#include generated/acl.generated.conf\n"
     )
 
 
@@ -819,9 +820,17 @@ def render_trunk_pjsip_config(trunks: list[dict]) -> str:
         username = _sanitize_ast_value(trunk.get("username") or "") or None
         password = re.sub(r"[\r\n;]+", "", str(trunk.get("password") or "")).strip() or None
         transport = trunk["transport"]
-        codecs = trunk["codecs"] or "ulaw,alaw"
+        raw_codecs = [c.strip().lower() for c in str(trunk.get("codecs") or "ulaw,alaw").split(",") if c.strip()]
+        safe_codecs = [c for c in raw_codecs if re.match(r"^[a-z0-9_]+$", c)]
+        codecs = ",".join(safe_codecs) or "ulaw,alaw"
         context = _trunk_context(name)
-        identify_match = _default_match_ip(trunk)
+        safe_trunk = {
+            **trunk,
+            "host": _sanitize_ast_value(trunk.get("host") or ""),
+            "match_ip": _sanitize_ast_value(trunk.get("match_ip") or "") or None,
+            "username": username,
+        }
+        identify_match = _default_match_ip(safe_trunk)
 
         blocks.append(
             (
@@ -865,7 +874,7 @@ def render_trunk_pjsip_config(trunks: list[dict]) -> str:
             blocks.append("remove_existing = yes\n")
             blocks.append("qualify_frequency = 60\n")
         else:
-            blocks.append(f"contact = {_default_server_uri(trunk)}\n")
+            blocks.append(f"contact = {_default_server_uri(safe_trunk)}\n")
             blocks.append("qualify_frequency = 60\n")
         blocks.append("\n")
 
@@ -886,8 +895,8 @@ def render_trunk_pjsip_config(trunks: list[dict]) -> str:
                     "type = registration\n"
                     f"transport = {transport}\n"
                     f"outbound_auth = auth-{name}\n"
-                    f"server_uri = {_default_server_uri(trunk)}\n"
-                    f"client_uri = {_default_client_uri(trunk)}\n"
+                    f"server_uri = {_default_server_uri(safe_trunk)}\n"
+                    f"client_uri = {_default_client_uri(safe_trunk)}\n"
                     f"contact_user = {username}\n"
                     f"endpoint = {name}\n"
                     "line = yes\n"

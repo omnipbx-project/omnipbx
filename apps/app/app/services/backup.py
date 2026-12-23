@@ -35,6 +35,9 @@ BACKUP_TABLES = (
     ("advanced_network_settings", "id"),
     ("advanced_security_rules", "id"),
     ("advanced_custom_config", "id"),
+    ("app_security_bans", "id"),
+    ("callback_followups", "id"),
+    ("softphone_extension_state", "extension"),
 )
 
 
@@ -208,6 +211,13 @@ def restore_backup_bundle(connection: psycopg.Connection, backup_payload: dict) 
             if isinstance(tables_data, dict):
                 from psycopg import sql as psql
                 from psycopg.types.json import Jsonb
+
+                # Clear tables present in the backup in reverse dependency order so
+                # default seed rows (e.g. user_permissions.name='User') do not collide
+                # on unique constraints when restoring onto a fresh server.
+                for table_name, _ in reversed(BACKUP_TABLES):
+                    if table_name in tables_data and isinstance(tables_data.get(table_name), list):
+                        cursor.execute(psql.SQL("DELETE FROM {}").format(psql.Identifier(table_name)))
 
                 for table_name, pk_col in BACKUP_TABLES:
                     rows = tables_data.get(table_name) or []

@@ -133,7 +133,7 @@ async def save_ports(
     sip_port: int = Form(5060),
     wss_port: int = Form(8089),
     rtp_start: int = Form(10000),
-    rtp_end: int = Form(10100),
+    rtp_end: int = Form(10500),
     turn_port: int = Form(3478),
 ) -> RedirectResponse:
     with psycopg.connect(settings.db_dsn, autocommit=True) as conn:

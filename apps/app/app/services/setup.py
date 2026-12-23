@@ -562,7 +562,7 @@ def get_environment_summary(request_host: str | None = None) -> dict[str, object
             {"label": "Public HTTP", "requested": settings.public_http_port, "selected": settings.public_http_port, "status": "unknown"},
             {"label": "Public HTTPS", "requested": settings.public_https_port, "selected": settings.public_https_port, "status": "unknown"},
             {"label": "SIP", "requested": 5060, "selected": 5060, "status": "unknown"},
-            {"label": "RTP", "requested": "10000-10100", "selected": "10000-10100", "status": "unknown"},
+            {"label": "RTP", "requested": "10000-10500", "selected": "10000-10500", "status": "unknown"},
         ],
         "recommended_mode": preflight.get(
             "recommended_mode",
@@ -723,7 +723,7 @@ def _default_system_settings() -> dict:
         "admin_email": None,
         "sip_port": 5060,
         "rtp_start": 10000,
-        "rtp_end": 10100,
+        "rtp_end": 10500,
         "local_networks": None,
         "public_base_url": None,
         "caddy_enabled": False,

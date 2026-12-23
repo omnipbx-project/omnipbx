@@ -348,12 +348,16 @@ def sync_pjsip_acl(connection: psycopg.Connection) -> dict[str, object]:
     return {"whitelisted": len(whitelisted), "blocked": len(blocked)}
 
 
+_sip_log_offset = 0
+
+
 def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: int = 8) -> dict[str, object]:
-    """Scan Asterisk logs for repeated SIP auth failures and auto-ban offending IPs."""
+    """Scan new Asterisk log lines for repeated SIP auth failures and auto-ban offending IPs."""
     import re
     from collections import Counter
     from pathlib import Path as _Path
 
+    global _sip_log_offset
     log_path = _Path("/var/log/asterisk/messages")
     if not log_path.exists():
         return {"scanned": False, "banned": []}
@@ -361,7 +365,15 @@ def scan_asterisk_sip_bruteforce(connection: psycopg.Connection, *, threshold: i
     ip_pattern = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
     counts: Counter[str] = Counter()
     try:
-        lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-2000:]
+        file_size = log_path.stat().st_size
+        if file_size < _sip_log_offset:
+            _sip_log_offset = 0
+        with log_path.open("r", encoding="utf-8", errors="ignore") as fh:
+            if _sip_log_offset > 0:
+                fh.seek(_sip_log_offset)
+            chunk = fh.read()
+            _sip_log_offset = fh.tell()
+        lines = chunk.splitlines()[-2000:]
         for line in lines:
             if "Failed to authenticate" not in line and "No matching endpoint found" not in line:
                 continue
@@ -411,6 +423,8 @@ def start_sip_bruteforce_worker() -> None:
     _sip_scan_started = True
 
     def _loop() -> None:
+        from app.core.settings import get_settings
+
         settings = get_settings()
         while _sip_scan_started:
             try:

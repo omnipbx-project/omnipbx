@@ -35,9 +35,11 @@ def softphone_page(
 ) -> HTMLResponse:
     settings = get_softphone_settings(connection)
     extensions = list_extensions(connection)
+    current_user = getattr(request.state, "current_user", None) or {}
+    is_read_only = str(current_user.get("role") or "") == "read_only"
     selected_extension = extension or (extensions[0]["extension"] if extensions else "")
     bootstrap = None
-    if selected_extension:
+    if selected_extension and not is_read_only:
         try:
             bootstrap = build_softphone_bootstrap(
                 connection,
