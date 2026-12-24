@@ -34,6 +34,8 @@ RUN wget -O asterisk.tar.gz "https://downloads.asterisk.org/pub/telephony/asteri
 WORKDIR /usr/src/asterisk
 
 RUN ./configure --with-pjproject-bundled --without-dahdi --without-pri \
+    && make menuselect.makeopts \
+    && menuselect/menuselect --disable BUILD_NATIVE menuselect.makeopts \
     && make -j"$(nproc)" \
     && make install DESTDIR=/asterisk-root
 
