@@ -360,13 +360,20 @@ def render_rtp_config(network: dict | None = None) -> str:
         rtp_start, rtp_end = settings.rtp_start, settings.rtp_end
     
     advertised_host = _pjsip_advertised_host(network)
+    advertised_ip = ""
+    if advertised_host:
+        try:
+            advertised_ip = socket.gethostbyname(advertised_host)
+        except OSError:
+            advertised_ip = ""
     local_ip = _container_local_ip()
     ice_candidates_block = ""
-    if advertised_host and local_ip and local_ip != advertised_host:
-        # Map internal Docker IP to external PBX host for ICE WebRTC candidates
+    if advertised_ip and local_ip and local_ip != advertised_ip:
+        # Map internal Docker IP to external IPv4 for ICE WebRTC candidates
+        # (Asterisk rejects domain names in [ice_host_candidates]).
         ice_candidates_block = (
             "\n[ice_host_candidates]\n"
-            f"{local_ip} => {advertised_host},include_local_address\n"
+            f"{local_ip} => {advertised_ip},include_local_address\n"
         )
     return (
         "[general]\n"
