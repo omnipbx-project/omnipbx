@@ -1175,16 +1175,25 @@ def render_inbound_routes_config(
     for route in routes:
         routes_by_trunk.setdefault(route["trunk_name"], []).append(route)
 
+    all_did_routes = [route for route in routes if route.get("did_pattern")]
+
     for trunk_name, trunk_routes in sorted(routes_by_trunk.items()):
         blocks.append(f"[{_trunk_context(trunk_name)}]\n")
         did_routes = [route for route in trunk_routes if route.get("did_pattern")]
         default_routes = [route for route in trunk_routes if not route.get("did_pattern")]
+        seen_dids = {str(r["did_pattern"]).strip() for r in did_routes}
+        # Also match DIDs from other trunks (handles multiple trunks sharing one provider IP).
+        shared_did_routes = [
+            r for r in all_did_routes
+            if str(r["did_pattern"]).strip() not in seen_dids
+        ]
 
-        for route in did_routes:
-            blocks.append(f"exten => {route['did_pattern']},1,NoOp(Inbound trunk {trunk_name})\n")
+        for route in [*did_routes, *shared_did_routes]:
+            effective_trunk = route.get("trunk_name") or trunk_name
+            blocks.append(f"exten => {route['did_pattern']},1,NoOp(Inbound trunk {effective_trunk})\n")
             blocks.append(" same => n,Set(CDR(omni_linkedid)=${CHANNEL(linkedid)})\n")
             blocks.append(" same => n,Set(CDR(direction)=inbound)\n")
-            blocks.append(f" same => n,Set(CDR(trunk_name)={trunk_name})\n")
+            blocks.append(f" same => n,Set(CDR(trunk_name)={effective_trunk})\n")
             blocks.append(f" same => n,Goto({_route_context(route['name'])},s,1)\n")
         if default_routes:
             default_route = sorted(default_routes, key=lambda item: item["name"])[0]
