@@ -32,9 +32,15 @@
             data-username="{{ trunk.username or '' }}"
             data-protocol="{{ protocol }}">Edit Trunk</button>
           <button type="button" class="test-trunk-action" data-name="{{ trunk.name }}">Test Connection</button>
+          {% if trunk.enabled %}
           <form method="post" action="/trunks/{{ trunk.name }}/disable">
             <button type="submit">Disable Trunk</button>
           </form>
+          {% else %}
+          <form method="post" action="/trunks/{{ trunk.name }}/enable">
+            <button type="submit">Enable Trunk</button>
+          </form>
+          {% endif %}
           <form method="post" action="/trunks/{{ trunk.name }}/delete" onsubmit="return confirm('Delete trunk {{ trunk.name }}?');">
             <button type="submit" class="danger-menu">Delete Trunk</button>
           </form>

@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS cdr_raw (
     queue_name VARCHAR(80),
     ivr_name VARCHAR(80),
     caller_extension VARCHAR(20),
-    callee_extension VARCHAR(20),
+    callee_extension TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

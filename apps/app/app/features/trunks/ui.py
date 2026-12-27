@@ -193,6 +193,20 @@ def test_saved_trunk(
         return {"ok": False, "message": f"{name} could not connect. {exc}"}
 
 
+@router.post("/trunks/{name}/enable")
+def enable_trunk_from_ui(
+    name: str,
+    connection: psycopg.Connection = Depends(get_connection),
+) -> RedirectResponse:
+    updated = update_trunk_enabled(connection, name, True)
+    if updated:
+        reload_result = sync_asterisk_config(connection)
+        params = urlencode({"result": "success", "detail": f"Enabled trunk {name}. Asterisk reload status: {reload_result['status']}."})
+    else:
+        params = urlencode({"result": "error", "detail": f"Trunk {name} was not found."})
+    return RedirectResponse(url=f"/trunks?{params}", status_code=status.HTTP_303_SEE_OTHER)
+
+
 @router.post("/trunks/{name}/disable")
 def disable_trunk_from_ui(
     name: str,
