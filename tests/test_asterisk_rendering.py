@@ -162,7 +162,7 @@ class AsteriskRenderingTests(TestCase):
         self.assertIn("Goto(inbound-route-main,s,1)", config)
         self.assertIn("GotoIfTime(09:00-17:00,mon-fri,*,*?open-hours,1)", config)
         self.assertIn("Playback(welcome)", config)
-        self.assertIn("Queue(support,t,,,45)", config)
+        self.assertIn("Queue(support,tr,,,45)", config)
         self.assertIn("Playback(closed)", config)
         self.assertIn("+15551230000", config)
 
