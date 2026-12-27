@@ -1274,6 +1274,8 @@ def render_inbound_routes_config(
                 recording_target = destination_values[0] if len(destination_values) == 1 else None
                 blocks.append(_render_recording_lines(recording_extensions, target=recording_target, target_variable="CALLERID(num)"))
                 blocks.append(f" same => n,Dial({dial_target},20)\n")
+                blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Ringing())\n')
+                blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Wait(10))\n')
                 blocks.append(" same => n,GotoIf($[\"${DIALSTATUS}\" = \"ANSWER\"]?done)\n")
                 blocks.append(f" same => n,VoiceMail({mailbox}@default,u)\n")
                 blocks.append(" same => n(done),Hangup()\n\n")
