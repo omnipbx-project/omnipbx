@@ -263,7 +263,22 @@ document.addEventListener("DOMContentLoaded", function () {
           <td class="mono">{{ queue.members|join(", ") if queue.members else "-" }}</td>
           <td class="mono">{{ queue.musicclass }}</td>
           <td>{{ "Yes" if queue.enabled else "No" }}</td>
-          <td>
+          <td style="display:flex; gap:8px; align-items:center;">
+            <button
+              type="button"
+              class="secondary edit-queue-btn"
+              data-name="{{ queue.name }}"
+              data-extension="{{ queue.extension }}"
+              data-strategy="{{ queue.strategy }}"
+              data-timeout="{{ queue.timeout }}"
+              data-retry="{{ queue.retry }}"
+              data-wrapuptime="{{ queue.wrapuptime }}"
+              data-max-wait-time="{{ queue.max_wait_time }}"
+              data-voicemail-mailbox="{{ queue.voicemail_mailbox or '' }}"
+              data-members="{{ queue.members|join(',') if queue.members else '' }}"
+              data-announce="{{ '1' if queue.announce_position else '0' }}"
+              data-enabled="{{ '1' if queue.enabled else '0' }}"
+            >Edit</button>
             <form method="post" action="/queues/{{ queue.name }}/delete" onsubmit="return confirm('Delete queue {{ queue.name }}?');">
               <button type="submit" class="danger">Delete</button>
             </form>
@@ -282,11 +297,55 @@ document.addEventListener("DOMContentLoaded", function () {
 (function() {
   const panel = document.getElementById('queues-action-panel');
   if (!panel) return;
+  const form = panel.querySelector('form');
+  const titleEl = panel.querySelector('h3');
+  const submitBtn = form?.querySelector('button[type="submit"]');
   if (!panel.hidden) document.body.classList.add('users-dialog-open');
+
   document.getElementById('open-queues-modal')?.addEventListener('click', () => {
+    if (form) {
+      form.reset();
+      const nameInput = form.querySelector('[name="name"]');
+      if (nameInput) nameInput.readOnly = false;
+      const membersInput = form.querySelector('[name="members_csv"]');
+      if (membersInput) membersInput.value = '';
+    }
+    if (titleEl) titleEl.textContent = 'Create queue';
+    if (submitBtn) submitBtn.textContent = 'Save queue';
     panel.hidden = false;
     document.body.classList.add('users-dialog-open');
   });
+
+  document.querySelectorAll('.edit-queue-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!form) return;
+      const setVal = (name, val) => {
+        const el = form.querySelector(`[name="${name}"]`);
+        if (el) el.value = val ?? '';
+      };
+      setVal('name', btn.dataset.name);
+      const nameInput = form.querySelector('[name="name"]');
+      if (nameInput) nameInput.readOnly = true;
+      setVal('extension', btn.dataset.extension);
+      setVal('strategy', btn.dataset.strategy);
+      setVal('timeout', btn.dataset.timeout);
+      setVal('retry', btn.dataset.retry);
+      setVal('wrapuptime', btn.dataset.wrapuptime);
+      setVal('max_wait_time', btn.dataset.maxWaitTime);
+      setVal('voicemail_mailbox', btn.dataset.voicemailMailbox);
+      setVal('members_csv', btn.dataset.members);
+      const announceEl = form.querySelector('[name="announce_position_raw"]');
+      if (announceEl) announceEl.checked = btn.dataset.announce === '1';
+      const enabledEl = form.querySelector('[name="enabled_raw"]');
+      if (enabledEl) enabledEl.checked = btn.dataset.enabled === '1';
+
+      if (titleEl) titleEl.textContent = `Edit queue: ${btn.dataset.name}`;
+      if (submitBtn) submitBtn.textContent = 'Save changes';
+      panel.hidden = false;
+      document.body.classList.add('users-dialog-open');
+    });
+  });
+
   document.getElementById('close-queues-modal')?.addEventListener('click', () => {
     panel.hidden = true;
     document.body.classList.remove('users-dialog-open');
