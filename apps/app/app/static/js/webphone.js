@@ -21,6 +21,9 @@
     remoteStream: null,
     localStream: null,
     disconnectTimer: null,
+    reconnectTimer: null,
+    reconnecting: false,
+    manualDisconnect: false,
   };
 
   const els = {
@@ -164,9 +167,36 @@
     els.picker.hidden = false;
   }
 
+  function clearReconnectTimer() {
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+  }
+
+  function scheduleReconnect(delayMs) {
+    if (state.manualDisconnect || state.dnd || !state.config?.webrtc_ready) return;
+    if (state.reconnecting || state.reconnectTimer) return;
+    state.reconnectTimer = setTimeout(() => {
+      state.reconnectTimer = null;
+      if (state.manualDisconnect || state.dnd || state.registered) return;
+      if (state.ua && typeof state.ua.isConnected === "function" && state.ua.isConnected()) {
+        state.ua.register().catch((error) => {
+          console.warn(error);
+          scheduleReconnect(5000);
+        });
+        return;
+      }
+      register();
+    }, delayMs);
+  }
+
   async function register() {
     const config = state.config;
-    if (!config || !config.webrtc_ready) return;
+    if (!config || !config.webrtc_ready || state.dnd) return;
+    state.manualDisconnect = false;
+    state.reconnecting = true;
+    clearReconnectTimer();
     if (state.ua) {
       try { await state.ua.disconnect(); } catch (error) { console.warn(error); }
     }
@@ -185,11 +215,8 @@
         remote: {audio: els.audio, video: els.remoteVideo},
         local: {video: els.localVideo},
       },
-      optionsPingInterval: 20,
-      registrationRetry: true,
-      registrationRetryInterval: 2,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 2,
+      reconnectionAttempts: 20,
+      reconnectionDelay: 3,
       registererOptions: {expires: 120},
       userAgentOptions: {
         authorizationUsername: config.extension,
@@ -197,6 +224,11 @@
         contactName: config.extension,
         displayName: config.display_name || config.extension,
         logLevel: "warn",
+        transportOptions: {
+          keepAliveInterval: 25,
+          keepAliveDebounce: 10,
+          connectionTimeout: 10,
+        },
         sessionDescriptionHandlerFactoryOptions: {
           iceGatheringTimeout: 1000,
           peerConnectionConfiguration: {iceServers: config.ice_servers || []},
@@ -213,10 +245,15 @@
       setStatus(error.message || "Registration failed", "bad");
       updateCallButton();
       log(error.message || "Registration failed");
+      scheduleReconnect(5000);
+    } finally {
+      state.reconnecting = false;
     }
   }
 
   async function unregister() {
+    state.manualDisconnect = true;
+    clearReconnectTimer();
     if (!state.ua) {
       state.registered = false;
       updateCallButton();
@@ -240,13 +277,18 @@
 
   function sipDelegate() {
     return {
-      onServerConnect: () => setStatus("Registering...", "warn"),
+      onServerConnect: () => {
+        clearReconnectTimer();
+        setStatus("Registering...", "warn");
+      },
       onServerDisconnect: () => {
         state.registered = false;
-        setStatus("Disconnected", "bad");
+        setStatus(state.manualDisconnect ? "Offline" : "Reconnecting...", state.manualDisconnect ? "warn" : "bad");
         updateCallButton();
+        if (!state.manualDisconnect) scheduleReconnect(3000);
       },
       onRegistered: () => {
+        clearReconnectTimer();
         state.registered = true;
         setStatus("Ready", "ok");
         updateCallButton();
@@ -256,6 +298,7 @@
         state.registered = false;
         setStatus("Offline", "warn");
         updateCallButton();
+        if (!state.manualDisconnect && !state.dnd) scheduleReconnect(3000);
       },
       onCallCreated: () => {
         state.session = true;
@@ -577,6 +620,19 @@
       event.preventDefault();
       event.returnValue = "";
     });
+    window.addEventListener("online", () => {
+      if (!state.manualDisconnect && !state.dnd && !state.registered) scheduleReconnect(500);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !state.manualDisconnect && !state.dnd && !state.registered) {
+        scheduleReconnect(500);
+      }
+    });
+    setInterval(() => {
+      if (state.manualDisconnect || state.dnd || !state.config?.webrtc_ready || state.reconnecting) return;
+      const connected = Boolean(state.ua && typeof state.ua.isConnected === "function" && state.ua.isConnected());
+      if (!connected || !state.registered) scheduleReconnect(1000);
+    }, 30000);
   }
 
   function escapeHtml(value) {

@@ -487,7 +487,7 @@ def render_pjsip_config(extensions: list[dict], network: dict | None = None) -> 
                 "rtp_timeout = 0\n"
                 "rtp_timeout_hold = 0\n"
             )
-        qualify_frequency = "0" if transport == WEBPHONE_TRANSPORT else "2"
+        qualify_frequency = "0" if transport == WEBPHONE_TRANSPORT else "30"
         webphone_aor_options = ""
         if transport == WEBPHONE_TRANSPORT:
             webphone_aor_options = "default_expiration = 120\nmaximum_expiration = 180\n"
@@ -527,7 +527,7 @@ def render_pjsip_config(extensions: list[dict], network: dict | None = None) -> 
                 "remove_unavailable = yes\n"
                 f"{webphone_aor_options}"
                 f"qualify_frequency = {qualify_frequency}\n"
-                "qualify_timeout = 1.0\n\n"
+                "qualify_timeout = 5.0\n\n"
             )
         )
     return "".join(blocks)
