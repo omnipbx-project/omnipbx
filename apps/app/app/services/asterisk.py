@@ -930,6 +930,7 @@ def render_trunk_dialplan(
     recording_extensions = _recording_extensions(extensions or [])
     groups_by_extension = _groups_by_extension(extensions or [], user_profiles or [])
     trunks_by_name = {str(trunk["name"]): trunk for trunk in trunks}
+    routes_by_pattern: dict[str, list[dict]] = {}
     for rule in _rules_for(rules, "outgoing-calls", "routes"):
         config = _rule_config(rule)
         pattern = _outbound_dial_pattern(config.get("dial_pattern", ""))
@@ -940,25 +941,60 @@ def render_trunk_dialplan(
         strip_digits = _safe_int(config.get("strip_digits") or config.get("remove_digits"), 0, minimum=0, maximum=30)
         add_prefix = re.sub(r"[^0-9+*#]", "", config.get("add_prefix", ""))
         country_code = re.sub(r"[^0-9+]", "", config.get("country_code", ""))
-        send_prefix = f"{add_prefix}{country_code}"
-        source_expression = _outbound_source_expression(config, groups_by_extension)
-        blocks.append(
-            (
-                f"exten => {pattern},1,NoOp(Outgoing route {rule['name']})\n"
-                " same => n,Set(CDR(omni_linkedid)=${CHANNEL(linkedid)})\n"
-                " same => n,Set(CDR(direction)=outbound)\n"
-                " same => n,Set(CDR(caller_extension)=${CALLERID(num)})\n"
-                f" same => n,GotoIf($[{source_expression}]?allowed)\n"
-                " same => n,Hangup()\n"
-                " same => n(allowed),NoOp(Outbound caller allowed)\n"
-                f" same => n,Set(CDR(trunk_name)={trunk_name})\n"
-                f" same => n,Set(OUTNUM={send_prefix}${{EXTEN:{strip_digits}}})\n"
-                f"{_render_recording_lines(recording_extensions, target_variable='OUTNUM')}"
-                f"{_render_trunk_caller_id_line(trunk)}"
-                f" same => n,Dial({_outbound_trunk_dial_target(str(trunk_name), trunk)},60)\n"
-                " same => n,Hangup()\n\n"
-            )
+        routes_by_pattern.setdefault(pattern, []).append(
+            {
+                "name": rule["name"],
+                "trunk_name": str(trunk_name),
+                "trunk": trunk,
+                "strip_digits": strip_digits,
+                "send_prefix": f"{add_prefix}{country_code}",
+                "source_expression": _outbound_source_expression(config, groups_by_extension),
+            }
         )
+    for pattern, pattern_routes in routes_by_pattern.items():
+        if len(pattern_routes) == 1:
+            route = pattern_routes[0]
+            blocks.append(
+                (
+                    f"exten => {pattern},1,NoOp(Outgoing route {route['name']})\n"
+                    " same => n,Set(CDR(omni_linkedid)=${CHANNEL(linkedid)})\n"
+                    " same => n,Set(CDR(direction)=outbound)\n"
+                    " same => n,Set(CDR(caller_extension)=${CALLERID(num)})\n"
+                    f" same => n,GotoIf($[{route['source_expression']}]?allowed)\n"
+                    " same => n,Hangup()\n"
+                    " same => n(allowed),NoOp(Outbound caller allowed)\n"
+                    f" same => n,Set(CDR(trunk_name)={route['trunk_name']})\n"
+                    f" same => n,Set(OUTNUM={route['send_prefix']}${{EXTEN:{route['strip_digits']}}})\n"
+                    f"{_render_recording_lines(recording_extensions, target_variable='OUTNUM')}"
+                    f"{_render_trunk_caller_id_line(route['trunk'])}"
+                    f" same => n,Dial({_outbound_trunk_dial_target(route['trunk_name'], route['trunk'])},60)\n"
+                    " same => n,Hangup()\n\n"
+                )
+            )
+            continue
+        lines = [
+            f"exten => {pattern},1,NoOp(Outgoing routes for {pattern})\n",
+            " same => n,Set(CDR(omni_linkedid)=${CHANNEL(linkedid)})\n",
+            " same => n,Set(CDR(direction)=outbound)\n",
+            " same => n,Set(CDR(caller_extension)=${CALLERID(num)})\n",
+        ]
+        for idx, route in enumerate(pattern_routes, start=1):
+            lines.append(f" same => n,GotoIf($[{route['source_expression']}]?route-{idx})\n")
+        lines.append(" same => n,Hangup()\n")
+        for idx, route in enumerate(pattern_routes, start=1):
+            caller_id = re.sub(r"[^0-9+*#]", "", str(route["trunk"].get("main_number") or "").strip())
+            lines.append(f" same => n(route-{idx}),NoOp(Outgoing route {route['name']})\n")
+            lines.append(f" same => n,Set(CDR(trunk_name)={route['trunk_name']})\n")
+            lines.append(f" same => n,Set(OUTNUM={route['send_prefix']}${{EXTEN:{route['strip_digits']}}})\n")
+            lines.append(f" same => n,Set(OMNI_DIAL_TARGET={_outbound_trunk_dial_target(route['trunk_name'], route['trunk'])})\n")
+            lines.append(f" same => n,Set(OMNI_OUT_CID={caller_id})\n")
+            lines.append(" same => n,Goto(outbound-dial)\n")
+        lines.append(" same => n(outbound-dial),NoOp(Outbound caller allowed)\n")
+        lines.append(_render_recording_lines(recording_extensions, target_variable="OUTNUM"))
+        lines.append(' same => n,ExecIf($["${OMNI_OUT_CID}" != ""]?Set(CALLERID(num)=${OMNI_OUT_CID}))\n')
+        lines.append(" same => n,Dial(${OMNI_DIAL_TARGET},60)\n")
+        lines.append(" same => n,Hangup()\n\n")
+        blocks.append("".join(lines))
     for trunk in trunks:
         prefix = trunk.get("outbound_prefix")
         if not prefix:

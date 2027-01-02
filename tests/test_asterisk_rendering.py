@@ -266,6 +266,45 @@ class AsteriskRenderingTests(TestCase):
         self.assertIn("Dial(PJSIP/${OUTNUM}@carrier,60)", config)
         self.assertIn("exten => _9X.,1,NoOp(Outbound via trunk carrier)", config)
 
+    def test_trunk_dialplan_chains_multiple_routes_sharing_same_pattern(self):
+        config = render_trunk_dialplan(
+            [
+                {"name": "trunk_a", "host": "10.0.0.1:5060", "main_number": "09611111111", "register_enabled": True},
+                {"name": "trunk_b", "host": "10.0.0.1:5060", "main_number": "09622222222", "register_enabled": True},
+            ],
+            call_routing_rules=[
+                {
+                    "section_slug": "outgoing-calls",
+                    "item_slug": "routes",
+                    "name": "admin_route",
+                    "config_json": {"dial_pattern": "_X.", "trunk": "trunk_a", "source_type": "group", "source_values": "Admin"},
+                },
+                {
+                    "section_slug": "outgoing-calls",
+                    "item_slug": "routes",
+                    "name": "sales_route",
+                    "config_json": {"dial_pattern": "_X.", "trunk": "trunk_b", "source_type": "group", "source_values": "Sales"},
+                },
+            ],
+            extensions=[
+                {"extension": "309", "call_recording_enabled": True},
+                {"extension": "1005", "call_recording_enabled": True},
+            ],
+            user_profiles=[
+                {"extension": "309", "group_name": "Admin"},
+                {"extension": "1005", "group_name": "Sales"},
+            ],
+        )
+
+        self.assertEqual(config.count("exten => _X.,1,"), 1)
+        self.assertIn('GotoIf($["${CALLERID(num)}" = "309"]?route-1)', config)
+        self.assertIn('GotoIf($["${CALLERID(num)}" = "1005"]?route-2)', config)
+        self.assertIn("Set(CDR(trunk_name)=trunk_a)", config)
+        self.assertIn("Set(CDR(trunk_name)=trunk_b)", config)
+        self.assertIn("Set(OMNI_OUT_CID=09611111111)", config)
+        self.assertIn("Set(OMNI_OUT_CID=09622222222)", config)
+        self.assertEqual(config.count("same => n(record-call)"), 1)
+
     def test_voicemail_config_combines_extension_and_inbound_rule_mailboxes(self):
         config = render_voicemail_config(
             [{"extension": "1001", "display_name": "Alice"}],
