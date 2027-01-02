@@ -991,8 +991,9 @@ def render_trunk_dialplan(
             lines.append(" same => n,Goto(outbound-dial)\n")
         lines.append(" same => n(outbound-dial),NoOp(Outbound caller allowed)\n")
         lines.append(_render_recording_lines(recording_extensions, target_variable="OUTNUM"))
-        lines.append(' same => n,ExecIf($["${OMNI_OUT_CID}" != ""]?Set(CALLERID(num)=${OMNI_OUT_CID}))\n')
-        lines.append(" same => n,Dial(${OMNI_DIAL_TARGET},60)\n")
+        lines.append(' same => n,GotoIf($["${OMNI_OUT_CID}" = ""]?skip-out-cid)\n')
+        lines.append(" same => n,Set(CALLERID(num)=${OMNI_OUT_CID})\n")
+        lines.append(" same => n(skip-out-cid),Dial(${OMNI_DIAL_TARGET},60)\n")
         lines.append(" same => n,Hangup()\n\n")
         blocks.append("".join(lines))
     for trunk in trunks:
@@ -1310,9 +1311,10 @@ def render_inbound_routes_config(
                 recording_target = destination_values[0] if len(destination_values) == 1 else None
                 blocks.append(_render_recording_lines(recording_extensions, target=recording_target, target_variable="CALLERID(num)"))
                 blocks.append(f" same => n,Dial({dial_target},20)\n")
-                blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Ringing())\n')
-                blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Wait(10))\n')
-                blocks.append(" same => n,GotoIf($[\"${DIALSTATUS}\" = \"ANSWER\"]?done)\n")
+                blocks.append(' same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL"]?skip-unavail-ring)\n')
+                blocks.append(" same => n,Ringing()\n")
+                blocks.append(" same => n,Wait(10)\n")
+                blocks.append(' same => n(skip-unavail-ring),GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)\n')
                 blocks.append(f" same => n,VoiceMail({mailbox}@default,u)\n")
                 blocks.append(" same => n(done),Hangup()\n\n")
                 blocks.extend(_render_route_special_extensions(route["name"], holiday_rules, blocked_rules))
@@ -1341,9 +1343,10 @@ def render_inbound_routes_config(
             recording_target = destination_values[0] if len(destination_values) == 1 else None
             blocks.append(_render_recording_lines(recording_extensions, target=recording_target, target_variable="CALLERID(num)"))
             blocks.append(f" same => n,Dial({_extension_dial_target(destination_values)},20)\n")
-            blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Ringing())\n')
-            blocks.append(' same => n,ExecIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?Wait(10))\n')
-            blocks.append(" same => n,GotoIf($[\"${DIALSTATUS}\" = \"ANSWER\"]?done)\n")
+            blocks.append(' same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL"]?skip-unavail-ring)\n')
+            blocks.append(" same => n,Ringing()\n")
+            blocks.append(" same => n,Wait(10)\n")
+            blocks.append(' same => n(skip-unavail-ring),GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)\n')
             blocks.extend(
                 f"{line}\n"
                 for line in _render_destination_same_lines(

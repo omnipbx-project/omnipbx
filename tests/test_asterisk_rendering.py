@@ -303,6 +303,8 @@ class AsteriskRenderingTests(TestCase):
         self.assertIn("Set(CDR(trunk_name)=trunk_b)", config)
         self.assertIn("Set(OMNI_OUT_CID=09611111111)", config)
         self.assertIn("Set(OMNI_OUT_CID=09622222222)", config)
+        self.assertNotIn("ExecIf", config)
+        self.assertIn('GotoIf($["${OMNI_OUT_CID}" = ""]?skip-out-cid)', config)
         self.assertEqual(config.count("same => n(record-call)"), 1)
 
     def test_voicemail_config_combines_extension_and_inbound_rule_mailboxes(self):
