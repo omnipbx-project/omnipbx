@@ -140,6 +140,8 @@ def start_retention_worker() -> None:
         _stop_event.clear()
         threading.Thread(target=_retention_loop, daemon=True, name="omnipbx-retention").start()
         _worker_started = True
+    from app.services.pbx_health import start_health_alert_worker
+    start_health_alert_worker()
 
 
 def stop_retention_worker() -> None:
@@ -147,3 +149,5 @@ def stop_retention_worker() -> None:
     with _worker_lock:
         _stop_event.set()
         _worker_started = False
+    from app.services.pbx_health import stop_health_alert_worker
+    stop_health_alert_worker()

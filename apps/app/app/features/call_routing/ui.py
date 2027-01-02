@@ -348,12 +348,25 @@ async def save_call_routing_detail(
             config=config,
         )
         reload_result = sync_asterisk_config(connection)
-        params = urlencode(
-            {
-                "result": "success",
-                "detail": f"Saved {name.strip()}. Asterisk reload status: {reload_result['status']}.",
-            }
-        )
+        reload_status = str(reload_result.get("status") or "")
+        reload_stderr = str(reload_result.get("stderr") or "").strip()
+        if reload_status != "reloaded":
+            params = urlencode(
+                {
+                    "result": "error",
+                    "detail": (
+                        f"Saved {name.strip()}, but Asterisk reload returned '{reload_status}'."
+                        f"{(' ' + reload_stderr) if reload_stderr else ''}"
+                    ),
+                }
+            )
+        else:
+            params = urlencode(
+                {
+                    "result": "success",
+                    "detail": f"Saved {name.strip()}. Asterisk reload status: {reload_status}.",
+                }
+            )
     except Exception as exc:
         params = urlencode({"result": "error", "detail": str(exc)})
     return RedirectResponse(

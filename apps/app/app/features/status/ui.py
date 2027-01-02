@@ -15,6 +15,7 @@ from app.core.db import get_connection
 from app.core.settings import get_settings
 from app.features.status.service import collect_status_snapshot
 from app.services.asterisk import sync_asterisk_config
+from app.services.pbx_health import evaluate_pbx_health
 from app.services.auth import AUTH_COOKIE_NAME, resolve_session
 from app.services.security import request_security_decision
 from app.services.setup import custom_certificate_ready, refresh_caddy_config, save_custom_certificate_files, save_ssl_settings
@@ -52,12 +53,20 @@ def status_page(
         page_description="Technical maintenance tools for system monitor, logs, CLI, network, security, and custom config.",
         active_nav="/status",
         snapshot=build_advanced_snapshot(connection),
+        health=evaluate_pbx_health(connection),
         update_overview=get_update_overview(get_settings()),
         result=request.query_params.get("result", ""),
         detail=request.query_params.get("detail", ""),
         page_css=["/static/vendor/xterm.css", "/static/css/status.css"],
         page_js=["/static/vendor/xterm.min.js", "/static/vendor/xterm-addon-fit.min.js", "/static/js/status.js", "/static/js/updates.js"],
     )
+
+
+@router.get("/status/health")
+def status_health_json(
+    connection: psycopg.Connection = Depends(get_connection),
+) -> dict[str, object]:
+    return evaluate_pbx_health(connection)
 
 
 @router.post("/status/restart-asterisk")

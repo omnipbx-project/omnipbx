@@ -21,6 +21,35 @@
   </div>
 
   <section class="advanced-panel active" data-panel="monitor">
+    {% if health %}
+    <div class="panel">
+      <div class="section-header">
+        <div class="section-copy">
+          <h3>PBX Health Check</h3>
+          <p>Live verification for SIP trunks, outbound/inbound routes, queues, and recent 0s outbound failures.</p>
+        </div>
+        <span class="routing-status {{ 'ready' if health.ok else 'planned' }}">
+          {% if health.ok %}Healthy{% elif health.summary.errors > 0 %}{{ health.summary.errors }} Error(s){% else %}{{ health.summary.warnings }} Warning(s){% endif %}
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Check</th><th>Status</th><th>Detail</th></tr>
+          </thead>
+          <tbody>
+            {% for check in health.checks %}
+            <tr>
+              <td><strong>{{ check.label }}</strong></td>
+              <td><span class="routing-status {{ 'ready' if check.status == 'ok' else ('basic' if check.status == 'warning' else 'planned') }}">{{ check.status|upper }}</span></td>
+              <td>{{ check.detail }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
     <div class="metric-grid" id="advanced-usage">
       {{ stat_card("CPU", snapshot.usage.cpu ~ "%", "Realtime processor use") }}
       {{ stat_card("RAM", snapshot.usage.ram ~ "%", snapshot.usage.ram_used ~ " / " ~ snapshot.usage.ram_total) }}
