@@ -9,11 +9,14 @@ from app.core.db import get_connection
 from app.services.ami import AmiError, ami_originate_application
 from app.services.asterisk import sync_asterisk_config
 from app.services.call_routing import (
+    build_outbound_assignment_map,
     delete_call_routing_rule,
+    find_outbound_health_warnings,
     list_call_routing_item_rules,
     list_call_routing_rules,
     rules_by_item,
     save_call_routing_rule,
+    validate_outbound_route_assignment,
 )
 from app.services.extensions import list_extensions
 from app.services.trunks import list_trunks
@@ -268,6 +271,17 @@ def call_routing_detail_page(
         key: [part.strip() for part in str(value).split(",") if part.strip()]
         for key, value in (edit_rule.get("config") if edit_rule else {}).items()
     }
+    trunks = list_trunks(connection)
+    outbound_usage = {"extensions": {}, "groups": {}}
+    outbound_warnings: list[str] = []
+    if section_slug == "outgoing-calls" and item_slug == "routes":
+        profiles = profiles_by_extension(connection)
+        outbound_usage = build_outbound_assignment_map(
+            rules,
+            profiles,
+            exclude_rule_id=int(edit_rule["id"]) if edit_rule else None,
+        )
+        outbound_warnings = find_outbound_health_warnings(rules, trunks, profiles)
     return render_template(
         request,
         "call_routing/detail.html",
@@ -280,9 +294,11 @@ def call_routing_detail_page(
         rules=rules,
         edit_rule=edit_rule,
         edit_config_lists=edit_config_lists,
-        trunks=list_trunks(connection),
+        trunks=trunks,
         groups=list_groups(connection),
         extensions=list_extensions(connection),
+        outbound_usage=outbound_usage,
+        outbound_warnings=outbound_warnings,
         result=request.query_params.get("result", ""),
         detail=request.query_params.get("detail", ""),
         page_css=["/static/css/call_routing.css"],
@@ -317,6 +333,12 @@ async def save_call_routing_detail(
                 raise ValueError("Choose a trunk for this outbound rule.")
             if not config.get("source_values", "").strip():
                 raise ValueError("Choose at least one allowed user or group.")
+            validate_outbound_route_assignment(
+                connection,
+                name=name,
+                enabled=enabled_raw is not None,
+                config=config,
+            )
         save_call_routing_rule(
             connection,
             section_slug=section_slug,

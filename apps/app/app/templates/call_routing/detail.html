@@ -17,6 +17,12 @@
       <span>{{ detail }}</span>
     </div>
     {% endif %}
+    {% if outbound_warnings %}
+    <div class="notice notice-error">
+      <strong>Outbound Route Warning</strong>
+      <span>{{ outbound_warnings|join(' ') }}</span>
+    </div>
+    {% endif %}
 
     {% if fields %}
     <div class="action-panel panel" id="routing-action-panel" {% if not edit_rule %}hidden{% endif %}>
@@ -79,9 +85,11 @@
             <div class="routing-target-menu" data-routing-target-menu hidden>
               <div class="routing-target-options" data-target-kind="group">
                 {% for group in groups %}
+                {% set group_usage = (outbound_usage.groups.get(group.name) if outbound_usage else '') %}
+                {% set group_checked = group.name in edit_config_lists.get(field.name, []) %}
                 <label class="routing-target-option">
-                  <input type="checkbox" name="{{ field.name }}" value="{{ group.name }}" {% if group.name in edit_config_lists.get(field.name, []) %}checked{% endif %}>
-                  <span>{{ group.name }}</span>
+                  <input type="checkbox" name="{{ field.name }}" value="{{ group.name }}" {% if group_checked %}checked{% endif %}{% if group_usage and not group_checked %} disabled{% endif %}>
+                  <span>{{ group.name }}{% if group_usage and not group_checked %} <small class="muted">· {{ group_usage }}</small>{% endif %}</span>
                 </label>
                 {% else %}
                 <span class="muted">No groups created yet.</span>
@@ -89,9 +97,11 @@
               </div>
               <div class="routing-target-options" data-target-kind="user" hidden>
                 {% for extension in extensions %}
+                {% set ext_usage = (outbound_usage.extensions.get(extension.extension) if outbound_usage else '') %}
+                {% set ext_checked = extension.extension in edit_config_lists.get(field.name, []) %}
                 <label class="routing-target-option">
-                  <input type="checkbox" name="{{ field.name }}" value="{{ extension.extension }}" data-label="{{ extension.display_name }} ({{ extension.extension }})" {% if extension.extension in edit_config_lists.get(field.name, []) %}checked{% endif %}>
-                  <span>{{ extension.display_name }} <small>{{ extension.extension }}</small></span>
+                  <input type="checkbox" name="{{ field.name }}" value="{{ extension.extension }}" data-label="{{ extension.display_name }} ({{ extension.extension }})" {% if ext_checked %}checked{% endif %}{% if ext_usage and not ext_checked %} disabled{% endif %}>
+                  <span>{{ extension.display_name }} <small>{{ extension.extension }}</small>{% if ext_usage and not ext_checked %} <small class="muted">· {{ ext_usage }}</small>{% endif %}</span>
                 </label>
                 {% else %}
                 <span class="muted">No users created yet.</span>

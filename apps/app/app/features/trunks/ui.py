@@ -10,6 +10,7 @@ from starlette import status
 from app.core.db import get_connection
 from app.models.trunk import TrunkCreate
 from app.services.asterisk import sync_asterisk_config
+from app.services.call_routing import find_trunk_outbound_route_references
 from app.services.trunks import create_trunk, delete_trunk, list_trunks, update_trunk, update_trunk_enabled
 from app.web import render_template
 
@@ -212,6 +213,16 @@ def disable_trunk_from_ui(
     name: str,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
+    referenced_routes = find_trunk_outbound_route_references(connection, name)
+    if referenced_routes:
+        route_list = ", ".join(f"'{r}'" for r in referenced_routes)
+        params = urlencode(
+            {
+                "result": "error",
+                "detail": f"Cannot disable trunk {name}: used by enabled Outbound Route(s) {route_list}. Update or disable those route(s) first.",
+            }
+        )
+        return RedirectResponse(url=f"/trunks?{params}", status_code=status.HTTP_303_SEE_OTHER)
     updated = update_trunk_enabled(connection, name, False)
     if updated:
         reload_result = sync_asterisk_config(connection)
@@ -226,6 +237,16 @@ def delete_trunk_from_ui(
     name: str,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> RedirectResponse:
+    referenced_routes = find_trunk_outbound_route_references(connection, name)
+    if referenced_routes:
+        route_list = ", ".join(f"'{r}'" for r in referenced_routes)
+        params = urlencode(
+            {
+                "result": "error",
+                "detail": f"Cannot delete trunk {name}: used by enabled Outbound Route(s) {route_list}. Update or disable those route(s) first.",
+            }
+        )
+        return RedirectResponse(url=f"/trunks?{params}", status_code=status.HTTP_303_SEE_OTHER)
     deleted = delete_trunk(connection, name)
     if deleted:
         reload_result = sync_asterisk_config(connection)

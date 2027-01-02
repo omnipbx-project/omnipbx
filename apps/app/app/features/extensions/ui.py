@@ -8,6 +8,7 @@ from starlette import status
 from app.core.db import get_connection
 from app.models.extension import ExtensionCreate
 from app.services.asterisk import sync_asterisk_config
+from app.services.call_routing import validate_user_group_for_outbound_routes
 from app.services.extensions import (
     create_extension,
     delete_extension,
@@ -307,6 +308,11 @@ def update_extension_from_ui(
         return RedirectResponse(url=f"/extensions?{params}", status_code=status.HTTP_303_SEE_OTHER)
 
     try:
+        validate_user_group_for_outbound_routes(
+            connection,
+            extension=extension_value,
+            new_group_name=group_name,
+        )
         updated = update_extension_user(
             connection,
             extension,
